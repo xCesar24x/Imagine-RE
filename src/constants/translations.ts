@@ -200,7 +200,7 @@ export const TRANSLATIONS = {
     discoveryTours: {
       title: "The Ultimate VIP Discovery Experience",
       subtitle: "An Immersive, Private Journey to Your Next Chapter",
-      description: "Step into exclusivity. We coordinate private, fully tailored property tours featuring luxury transportation, dedicated concierge, and expert local advisory. Your itinerary and data are 100% secured by Ruta Digital Shield.",
+      description: "Step into exclusivity. We coordinate private, fully tailored property tours featuring luxury transportation, dedicated concierge, and expert local advisory.",
       upcomingTours: "Your Custom Expedition",
       reserveSeat: "Request a Discovery Tour",
       tourSelected: "Properties Selected",
@@ -411,7 +411,7 @@ export const TRANSLATIONS = {
     discoveryTours: {
       title: "La Experiencia VIP Definitiva: Discovery Tours",
       subtitle: "Un Viaje Inmersivo y Privado Hacia Tu Próximo Capítulo",
-      description: "Vive la exclusividad en primera persona. Coordinamos recorridos privados totalmente a la medida, con transporte de lujo, atención concierge y asesoría de expertos locales. Tu itinerario y datos están 100% protegidos por Ruta Digital Shield.",
+      description: "Vive la exclusividad en primera persona. Coordinamos recorridos privados totalmente a la medida, con transporte de lujo, atención concierge y asesoría de expertos locales.",
       upcomingTours: "Su Expedición Personalizada",
       reserveSeat: "Solicitar Discovery Tour",
       tourSelected: "Propiedades Seleccionadas",

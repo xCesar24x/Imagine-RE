@@ -49,6 +49,10 @@ export interface Property {
   transactionType?: "Venta" | "Alquiler";
   videoUrl?: string;
   virtualTourUrl?: string;
+  /** Epoch ms of the last edit; used to reconcile the local cache with Firestore. */
+  updatedAt?: number;
+  /** Local-only flag: true while the latest version has not been confirmed in Firestore. */
+  syncPending?: boolean;
 }
 
 export interface PropertyType {

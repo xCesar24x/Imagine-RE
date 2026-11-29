@@ -45,9 +45,13 @@ export default function RootLayout({
     >
       <head>
         {/* Ruta Digital Shield: Basic CSP & Security Meta Tags */}
-        <meta httpEquiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data: https:; connect-src 'self' https:;" />
+        <meta httpEquiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data: https:; connect-src 'self' https: wss:; frame-src 'self' https:; media-src 'self' https: data: blob:; worker-src 'self' blob:;" />
         <meta httpEquiv="X-Content-Type-Options" content="nosniff" />
         <meta httpEquiv="Referrer-Policy" content="strict-origin-when-cross-origin" />
+        
+        {/* Mobile flickering mitigation: Preload critical assets */}
+        <link rel="preload" href="/images/imagine-logo.jpg" as="image" />
+        <link rel="preload" href="/images/premium1.png" as="image" />
       </head>
       <body className="min-h-full flex flex-col bg-jungle text-pearl">{children}</body>
     </html>

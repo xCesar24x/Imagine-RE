@@ -2,10 +2,10 @@
 
 // Imagine Luxury Real Estate & Property Management SPA
 import Image from "next/image";
-import { useState, useMemo, useEffect, type FormEvent } from "react";
+import { memo, useState, useMemo, useEffect, useRef, type FormEvent } from "react";
 import { motion, AnimatePresence, useMotionValue, useTransform, useSpring, useMotionTemplate } from "framer-motion";
 import { PROPERTIES, Property, PROVINCE_REGIONS, PropertyType, DEFAULT_PROPERTY_TYPES, Region, DEFAULT_REGIONS, PMProperty, DEMO_PM_PROPERTIES, GlobalSiteSettings, DEFAULT_SITE_SETTINGS } from "@/constants/properties";
-import { getPersistentItem, setPersistentItem, removePersistentItem } from "@/utils/storage";
+import { getPersistentItem, setPersistentItem } from "@/utils/storage";
 import { getPropertiesFromFirebase, savePropertyToFirebase, deletePropertyFromFirebase } from "@/utils/firebase";
 import PropertyCard from "@/components/PropertyCard";
 import Three360Viewer from "@/components/Three360Viewer";
@@ -163,6 +163,55 @@ function TiltCard({ children, className = "" }: { children: React.ReactNode, cla
   );
 }
 
+/**
+ * Self-contained rotating background so the 7-second timer NEVER re-renders the
+ * 3,000-line Home tree (AdminDashboard, InventoryCRUD, PropertyCards, Three360Viewer).
+ */
+const RotatingBackgroundLayer = memo(function RotatingBackgroundLayer({
+  images,
+  paused,
+  opacityClass = "opacity-75"
+}: {
+  images: string[];
+  paused: boolean;
+  opacityClass?: string;
+}) {
+  const [idx, setIdx] = useState(0);
+  const safeImages = images.length > 0 ? images : ["/images/hero-cover.jpg"];
+  const currentIdx = idx % safeImages.length;
+
+  useEffect(() => {
+    if (paused || safeImages.length <= 1) return;
+    const interval = setInterval(() => {
+      if (!document.hidden) {
+        setIdx(prev => (prev + 1) % safeImages.length);
+      }
+    }, 7000);
+    return () => clearInterval(interval);
+  }, [paused, safeImages.length]);
+
+  return (
+    <>
+      {safeImages.map((bgSrc, i) => (
+        <div
+          key={`${bgSrc.slice(0, 64)}-${i}`}
+          className={`absolute inset-0 transition-opacity duration-[1600ms] ease-in-out ${
+            i === currentIdx ? opacityClass : "opacity-0"
+          }`}
+        >
+          <Image
+            src={getAssetPath(bgSrc)}
+            alt="Immersive Background"
+            fill
+            className="object-cover"
+            priority={i === 0}
+          />
+        </div>
+      ))}
+    </>
+  );
+});
+
 export default function Home() {
   const [lang, setLang] = useState<"en" | "es">("en");
   const t = TRANSLATIONS[lang];
@@ -209,57 +258,176 @@ export default function Home() {
    
   }, []);
 
-  // Dynamic Properties CRUD state
+  const [isMobile, setIsMobile] = useState(false);
   const [properties, setProperties] = useState<Property[]>(PROPERTIES);
+  // Always-current mirror of `properties` so async handlers never read a stale list
+  // (reading the list out of a setState updater is unreliable: React may run it later,
+  // which previously caused an EMPTY list to be persisted and the whole catalog wiped).
+  const propertiesRef = useRef<Property[]>(PROPERTIES);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
 
+  const commitProperties = (list: Property[]): Promise<void> => {
+    propertiesRef.current = list;
+    setProperties(list);
+    if (list.length > 0) {
+      return setPersistentItem("imagine_properties", list);
+    }
+    return Promise.resolve();
+  };
+
+  const replaceProperty = (prop: Property): Promise<void> => {
+    return commitProperties(propertiesRef.current.map(p => (p.id === prop.id ? prop : p)));
+  };
+
+  const cleanUnsplash = (p: Property): Property => {
+    const fix = (img?: string) => (img && img.includes("unsplash.com") ? "/images/premium1.png" : img);
+    return {
+      ...p,
+      image: fix(p.image) || "",
+      gallery: Array.isArray(p.gallery) ? p.gallery.map(img => fix(img) || img) : p.gallery
+    };
+  };
+
+  const cloudFailureText = (reason: string, message: string) => {
+    if (lang === "es") {
+      const why =
+        reason === "not-authenticated" ? "No hay sesión activa en Firebase. Cierre sesión del portal y vuelva a entrar con la contraseña de Firebase." :
+        reason === "permission-denied" ? "Firebase rechazó el permiso (reglas de seguridad / sesión expirada)." :
+        reason === "upload-failed" ? "Falló la subida de fotos a Firebase Storage." :
+        reason === "too-large" ? "La publicación es demasiado pesada para la base de datos." :
+        reason === "no-firebase" ? "Firebase no está configurado." : "Error desconocido.";
+      return `⚠️ NO SE PUBLICÓ EN LA NUBE.\n\nLa propiedad quedó guardada SOLO en este navegador (marcada como "Pendiente"); los clientes NO la verán todavía.\n\nMotivo: ${why}\nDetalle: ${message}`;
+    }
+    return `⚠️ NOT PUBLISHED TO THE CLOUD.\n\nThe property was saved ONLY in this browser (marked "Pending"); clients will NOT see it yet.\n\nReason: ${reason}\nDetails: ${message}`;
+  };
+
   useEffect(() => {
-    getPropertiesFromFirebase().then(fbProps => {
-      if (fbProps && Array.isArray(fbProps) && fbProps.length > 0) {
-        const hasUnsplash = fbProps.some(p => p.image && p.image.includes("unsplash.com"));
-        if (!hasUnsplash) {
-          setProperties(fbProps);
-          setPersistentItem("imagine_properties", fbProps);
-          return;
-        }
+    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+
+    let cancelled = false;
+
+    const hydrate = async () => {
+      // 1. Local cache (IndexedDB first, localStorage fallback) for an instant first paint
+      let local: Property[] = [];
+      try {
+        const idb = await getPersistentItem<Property[]>("imagine_properties", []);
+        if (Array.isArray(idb) && idb.length > 0) local = idb;
+      } catch (err) {}
+
+      if (local.length > 0 && !cancelled) {
+        commitProperties(local.map(cleanUnsplash));
       }
-      getPersistentItem<Property[]>("imagine_properties", PROPERTIES).then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          const hasUnsplash = data.some(p => p.image && p.image.includes("unsplash.com"));
-          if (hasUnsplash) {
-            removePersistentItem("imagine_properties").then(() => {
-              setProperties(PROPERTIES);
-              setPersistentItem("imagine_properties", PROPERTIES);
-            });
-          } else {
-            setProperties(data);
+
+      // 2. Firestore is the source of truth for what clients see
+      const cloud = await getPropertiesFromFirebase();
+      if (cancelled || !cloud) return;
+
+      const cloudMap = new Map(cloud.map(p => [p.id, cleanUnsplash({ ...p, syncPending: false })]));
+      const defaultIds = new Set(PROPERTIES.map(p => p.id));
+      const merged = new Map<string, Property>();
+
+      cloudMap.forEach((p, id) => merged.set(id, p));
+      propertiesRef.current.forEach(localProp => {
+        const cloudProp = cloudMap.get(localProp.id);
+        if (cloudProp) {
+          // Keep the local copy only if it is a newer edit that hasn't reached the cloud yet
+          if (localProp.syncPending && (localProp.updatedAt || 0) > (cloudProp.updatedAt || 0)) {
+            merged.set(localProp.id, localProp);
           }
-        } else {
-          setProperties(PROPERTIES);
+        } else if (localProp.syncPending || (cloud.length === 0 && defaultIds.has(localProp.id))) {
+          // Unsynced local listing (or built-in seed when Firestore is empty) — keep it so work is never lost
+          merged.set(localProp.id, localProp);
         }
+        // else: it was deleted from the cloud on another device → drop it
       });
-    });
+
+      commitProperties(
+        Array.from(merged.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      );
+    };
+
+    hydrate();
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("resize", checkMobile);
+    };
   }, []);
 
+  const saveAndSync = async (prop: Property, isNew: boolean) => {
+    // 1. Instant local update (state + IndexedDB), flagged as pending until the cloud confirms
+    const stamped: Property = { ...prop, updatedAt: Date.now(), syncPending: true };
+    if (isNew) {
+      await commitProperties([stamped, ...propertiesRef.current.filter(p => p.id !== stamped.id)]);
+    } else if (propertiesRef.current.some(p => p.id === stamped.id)) {
+      await replaceProperty(stamped);
+    } else {
+      await commitProperties([stamped, ...propertiesRef.current]);
+    }
+
+    // 2. Upload photos + write to Firestore
+    try {
+      const result = await savePropertyToFirebase(stamped);
+      if (result.ok) {
+        // Swap heavy base64 images for Storage URLs locally too (keeps the app light)
+        await replaceProperty({ ...result.data, syncPending: false });
+        alert(
+          lang === "es"
+            ? (isNew ? "✓ Propiedad publicada en la nube. Ya es visible para los clientes." : "✓ Cambios publicados en la nube.")
+            : (isNew ? "✓ Property published to the cloud. It is now visible to clients." : "✓ Changes published to the cloud.")
+        );
+      } else {
+        alert(cloudFailureText(result.reason, result.message));
+      }
+    } catch (err: any) {
+      console.warn("Firebase sync error:", err);
+      alert(cloudFailureText("unknown", err?.message || String(err)));
+    }
+  };
+
   const handleAddProperty = (newProp: Property) => {
-    const updated = [newProp, ...properties];
-    setProperties(updated);
-    setPersistentItem("imagine_properties", updated);
-    savePropertyToFirebase(newProp);
+    // Switch client view to the new property's segment and clear filters so it is immediately visible when closing Admin
+    const segments = Array.isArray(newProp.segment) ? newProp.segment : [newProp.segment];
+    if (segments.length > 0 && !segments.includes(activeSegment)) {
+      setActiveSegment(segments[0] as "Luxury" | "Standard" | "Commercial");
+    }
+    setPriceFilter("all");
+    setSizeFilter("all");
+    setProvinceFilter("all");
+    setLocationFilter("all");
+    setTypeFilter("all");
+    setLifestyleFilter("all");
+    setTransactionTypeFilter("all");
+    setSelectedAmenityGroups([]);
+    return saveAndSync(newProp, true);
   };
 
-  const handleUpdateProperty = (updatedProp: Property) => {
-    const updated = properties.map(p => p.id === updatedProp.id ? updatedProp : p);
-    setProperties(updated);
-    setPersistentItem("imagine_properties", updated);
-    savePropertyToFirebase(updatedProp);
-  };
+  const handleUpdateProperty = (updatedProp: Property) => saveAndSync(updatedProp, false);
 
-  const handleDeleteProperty = (id: string) => {
-    const updated = properties.filter(p => p.id !== id);
-    setProperties(updated);
-    setPersistentItem("imagine_properties", updated);
-    deletePropertyFromFirebase(id);
+  const handleDeleteProperty = async (id: string) => {
+    const previous = propertiesRef.current;
+    commitProperties(previous.filter(p => p.id !== id));
+    if (previous.length === 1) {
+      // commitProperties skips persisting empty lists as a safety guard; persist explicit deletion
+      setPersistentItem("imagine_properties", []);
+    }
+
+    try {
+      const result = await deletePropertyFromFirebase(id);
+      if (result.ok) {
+        alert(lang === "es" ? "✓ Propiedad eliminada de la nube." : "✓ Property deleted from the cloud.");
+      } else {
+        alert(
+          lang === "es"
+            ? `⚠️ Se quitó de este navegador, pero NO se pudo borrar de la nube (seguirá visible para clientes).\nDetalle: ${result.message}`
+            : `⚠️ Removed locally, but could NOT delete it from the cloud (clients will still see it).\nDetails: ${result.message}`
+        );
+      }
+    } catch (err) {
+      console.warn("Firebase sync error:", err);
+    }
   };
 
   // Dynamic Property Types state
@@ -331,15 +499,6 @@ export default function Home() {
     setPersistentItem("imagine_site_settings", updated);
   };
 
-  // Rotating Background logic
-  const [bgIndex, setBgIndex] = useState(0);
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setBgIndex(prev => (prev + 1) % siteSettings.rotatingBackgrounds.length);
-    }, 7000);
-    return () => clearInterval(interval);
-  }, [siteSettings.rotatingBackgrounds]);
-
   // Routing State
   const [activeTab, setActiveTab] = useState<"catalog" | "management" | "tours">("catalog");
   const [activeSegment, setActiveSegment] = useState<"Luxury" | "Standard" | "Commercial">("Luxury");
@@ -362,9 +521,16 @@ export default function Home() {
   const [showPreloader, setShowPreloader] = useState(true);
 
   useEffect(() => {
+    try {
+      if (sessionStorage.getItem("imagine_preloader_seen") === "1") {
+        setShowPreloader(false);
+        return;
+      }
+      sessionStorage.setItem("imagine_preloader_seen", "1");
+    } catch (_) {}
     const timer = setTimeout(() => {
       setShowPreloader(false);
-    }, 3200);
+    }, 1200);
     return () => clearTimeout(timer);
   }, []);
 
@@ -379,6 +545,15 @@ export default function Home() {
   // Wishlist State
   const [wishlistedIds, setWishlistedIds] = useState<string[]>([]);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
+  const [activeFunnelType, setActiveFunnelType] = useState<"discovery_tour" | "schedule" | "inquiry" | null>(null);
+  const [tourDates, setTourDates] = useState("");
+  const [tourPeople, setTourPeople] = useState(2);
+  const [tourLodging, setTourLodging] = useState(false);
+  const [tourLodgingPref, setTourLodgingPref] = useState("");
+  const [preferredDate, setPreferredDate] = useState("");
+  const [preferredTime, setPreferredTime] = useState("");
+  const [contactMethod, setContactMethod] = useState("WhatsApp");
+  const [inquiryMessage, setInquiryMessage] = useState("");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Currency Converter State
@@ -498,13 +673,31 @@ export default function Home() {
       setFormError(t.wishlist.validationEmptyWishlist);
       return;
     }
-    if (!clientName || !clientEmail || !clientPhone || !qualification.budget || !qualification.financing || !qualification.horizon || !qualification.motivation || !qualification.requestedService) {
-      setFormError(t.wishlist.validationMissingFields);
-      return;
-    }
     if (!gdprConsent) {
       setFormError(lang === "es" ? "Debe aceptar la política de privacidad y tratamiento de datos." : "You must accept the privacy and data processing policy.");
       return;
+    }
+
+    if (activeFunnelType === "discovery_tour") {
+      if (!clientName || !clientEmail || !clientPhone || !tourDates || !qualification.budget || !qualification.horizon || !qualification.motivation) {
+        setFormError(t.wishlist.validationMissingFields);
+        return;
+      }
+    } else if (activeFunnelType === "schedule") {
+      if (!clientName || !clientEmail || !clientPhone || !preferredDate || !preferredTime || !contactMethod || !qualification.budget) {
+        setFormError(t.wishlist.validationMissingFields);
+        return;
+      }
+    } else if (activeFunnelType === "inquiry") {
+      if (!clientName || !clientEmail || !clientPhone || !inquiryMessage) {
+        setFormError(t.wishlist.validationMissingFields);
+        return;
+      }
+    } else {
+      if (!clientName || !clientEmail || !clientPhone || !qualification.budget || !qualification.financing || !qualification.horizon || !qualification.motivation || !qualification.requestedService) {
+        setFormError(t.wishlist.validationMissingFields);
+        return;
+      }
     }
     
     // Strict Sanitization to prevent XSS / injections
@@ -516,22 +709,59 @@ export default function Home() {
     const score = calculateLeadScore();
     setLeadScore(score);
 
+    let notesText = "";
+    let budgetVal = qualification.budget || "N/A";
+    let financingVal = qualification.financing || "N/A";
+    let horizonVal = qualification.horizon || "N/A";
+    let motivationVal = qualification.motivation || "N/A";
+    let serviceVal = qualification.requestedService || "information";
+
+    if (activeFunnelType === "discovery_tour") {
+      notesText = lang === "es" 
+        ? `Reservó Discovery Tour. Fechas: ${tourDates}. Personas: ${tourPeople}. Hospedaje: ${tourLodging ? 'Sí (' + (tourLodgingPref || 'Sin preferencia') + ')' : 'No'}.`
+        : `Booked Discovery Tour. Dates: ${tourDates}. People: ${tourPeople}. Lodging: ${tourLodging ? 'Yes (' + (tourLodgingPref || 'No pref') + ')' : 'No'}.`;
+      serviceVal = "guided_tour";
+    } else if (activeFunnelType === "schedule") {
+      notesText = lang === "es"
+        ? `Agendó Visita/Llamada. Fecha/Hora: ${preferredDate} a las ${preferredTime}. Canal preferido: ${contactMethod}.`
+        : `Scheduled Visit/Call. Date/Time: ${preferredDate} at ${preferredTime}. Preferred channel: ${contactMethod}.`;
+      financingVal = "Cash";
+      horizonVal = "Immediate";
+      motivationVal = "Vacation";
+      serviceVal = "visit";
+    } else if (activeFunnelType === "inquiry") {
+      notesText = lang === "es"
+        ? `Consulta sobre propiedad: "${inquiryMessage}"`
+        : `Property Inquiry: "${inquiryMessage}"`;
+      budgetVal = "Under 500K";
+      financingVal = "Needs financing";
+      horizonVal = "6+ months";
+      motivationVal = "Relocation";
+      serviceVal = "information";
+    } else {
+      notesText = lang === "es" ? "Contacto inicial vía Wishlist." : "Initial contact via Wishlist.";
+    }
+
     // Save lead to local storage for Admin Dashboard CRM
     const newLead = {
       id: `lead-${Date.now()}`,
       name: sanitizedName,
       email: sanitizedEmail,
       phone: sanitizedPhone,
-      budgetRange: qualification.budget,
-      financing: qualification.financing,
-      horizon: qualification.horizon,
-      motivation: qualification.motivation,
-      requestedService: qualification.requestedService,
+      budgetRange: budgetVal,
+      financing: financingVal,
+      horizon: horizonVal,
+      motivation: motivationVal,
+      requestedService: serviceVal,
       wishlistPropertyIds: [...wishlistedIds],
       status: "Lead Nuevo" as const,
-      notes: [`${lang === "es" ? "Contacto inicial vía Wishlist." : "Initial contact via Wishlist."} Score: ${score}`],
+      notes: [`${notesText} (Score: ${score})`],
       lastInteractionDate: new Date().toISOString(),
-      gdprConsent: gdprConsent
+      gdprConsent: gdprConsent,
+      tourDates: activeFunnelType === "discovery_tour" ? tourDates : undefined,
+      tourPeople: activeFunnelType === "discovery_tour" ? tourPeople : undefined,
+      tourLodging: activeFunnelType === "discovery_tour" ? tourLodging : undefined,
+      tourLodgingPref: (activeFunnelType === "discovery_tour" && tourLodging) ? tourLodgingPref : undefined
     };
 
     const storedLeads = localStorage.getItem("imagine_leads");
@@ -551,25 +781,38 @@ export default function Home() {
   const buildWhatsAppMessage = () => {
     const WHATSAPP_NUMBER = "50688621215";
     const wishlistNames = wishlistedIds
-      .map(id => PROPERTIES.find(p => p.id === id)?.name)
+      .map(id => properties.find(p => p.id === id)?.name)
       .filter(Boolean)
       .join(", ");
 
     let message = "";
-    const service = qualification.requestedService;
-
-    if (service === "information") {
+    if (activeFunnelType === "discovery_tour") {
       message = lang === "es"
-        ? `Hola Bryan, soy ${clientName}. Estoy interesado/a en recibir información detallada sobre la(s) siguiente(s) propiedad(es) de mi wishlist: ${wishlistNames}. Mi contacto es: ${clientEmail} / ${clientPhone}. Quedo atento/a a su respuesta. ¡Muchas gracias!`
-        : `Hi Bryan, I'm ${clientName}. I'm interested in receiving detailed information about the following propert${wishlistNames.includes(",") ? "ies" : "y"} from my wishlist: ${wishlistNames}. You can reach me at: ${clientEmail} / ${clientPhone}. Looking forward to hearing from you!`;
-    } else if (service === "visit") {
+        ? `Hola Bryan, soy ${clientName}. Me interesa reservar un Discovery Tour para visitar: ${wishlistNames}. Fechas propuestas: ${tourDates}. Personas: ${tourPeople}. ¿Hospedaje?: ${tourLodging ? 'Sí (' + (tourLodgingPref || 'Sin preferencia') + ')' : 'No'}. Mi contacto es: ${clientEmail} / ${clientPhone}. ¡Gracias!`
+        : `Hi Bryan, I'm ${clientName}. I'd like to book a Discovery Tour to visit: ${wishlistNames}. Proposed dates: ${tourDates}. Guests: ${tourPeople}. Lodging?: ${tourLodging ? 'Yes (' + (tourLodgingPref || 'No pref') + ')' : 'No'}. Contact: ${clientEmail} / ${clientPhone}. Thank you!`;
+    } else if (activeFunnelType === "schedule") {
       message = lang === "es"
-        ? `Hola Bryan, soy ${clientName}. Me gustaría coordinar una visita presencial a la(s) siguiente(s) propiedad(es): ${wishlistNames}. Mi disponibilidad es flexible y pueden contactarme en: ${clientEmail} / ${clientPhone}. ¡Gracias de antemano!`
-        : `Hi Bryan, I'm ${clientName}. I'd like to coordinate a property visit to: ${wishlistNames}. I'm flexible on timing and you can reach me at: ${clientEmail} / ${clientPhone}. Thank you!`;
-    } else if (service === "guided_tour") {
+        ? `Hola Bryan, soy ${clientName}. Me gustaría agendar una visita o llamada para la propiedad: ${wishlistNames}. Fecha sugerida: ${preferredDate}. Rango de hora: ${preferredTime}. Medio de contacto: ${contactMethod}. Mi contacto es: ${clientEmail} / ${clientPhone}. ¡Gracias!`
+        : `Hi Bryan, I'm ${clientName}. I'd like to schedule a visit or call for: ${wishlistNames}. Preferred date: ${preferredDate}. Time: ${preferredTime}. Contact method: ${contactMethod}. Contact: ${clientEmail} / ${clientPhone}. Thank you!`;
+    } else if (activeFunnelType === "inquiry") {
       message = lang === "es"
-        ? `Hola Bryan, soy ${clientName}. Me interesa el tour guiado con transporte incluido para visitar: ${wishlistNames}. Por favor indíqueme fechas disponibles y cualquier detalle del recorrido. Mi contacto: ${clientEmail} / ${clientPhone}. ¡Con mucho gusto!`
-        : `Hi Bryan, I'm ${clientName}. I'm interested in the guided tour with transportation included to visit: ${wishlistNames}. Please let me know available dates and any tour details. Contact me at: ${clientEmail} / ${clientPhone}. Thank you!`;
+        ? `Hola Bryan, soy ${clientName}. Tengo una consulta sobre la propiedad ${wishlistNames}: "${inquiryMessage}". Mi contacto es: ${clientEmail} / ${clientPhone}. ¡Gracias!`
+        : `Hi Bryan, I'm ${clientName}. I have a question about ${wishlistNames}: "${inquiryMessage}". Contact: ${clientEmail} / ${clientPhone}. Thank you!`;
+    } else {
+      const service = qualification.requestedService;
+      if (service === "information") {
+        message = lang === "es"
+          ? `Hola Bryan, soy ${clientName}. Estoy interesado/a en recibir información detallada sobre la(s) siguiente(s) propiedad(es) de mi wishlist: ${wishlistNames}. Mi contacto es: ${clientEmail} / ${clientPhone}. Quedo atento/a a su respuesta. ¡Muchas gracias!`
+          : `Hi Bryan, I'm ${clientName}. I'm interested in receiving detailed information about the following propert${wishlistNames.includes(",") ? "ies" : "y"} from my wishlist: ${wishlistNames}. You can reach me at: ${clientEmail} / ${clientPhone}. Looking forward to hearing from you!`;
+      } else if (service === "visit") {
+        message = lang === "es"
+          ? `Hola Bryan, soy ${clientName}. Me gustaría coordinar una visita presencial a la(s) siguiente(s) propiedad(es): ${wishlistNames}. Mi disponibilidad es flexible y pueden contactarme en: ${clientEmail} / ${clientPhone}. ¡Gracias de antemano!`
+          : `Hi Bryan, I'm ${clientName}. I'd like to coordinate a property visit to: ${wishlistNames}. I'm flexible on timing and you can reach me at: ${clientEmail} / ${clientPhone}. Thank you!`;
+      } else if (service === "guided_tour") {
+        message = lang === "es"
+          ? `Hola Bryan, soy ${clientName}. Me interesa el tour guiado con transporte incluido para visitar: ${wishlistNames}. Por favor indíqueme fechas disponibles y cualquier detalle del recorrido. Mi contacto: ${clientEmail} / ${clientPhone}. ¡Con mucho gusto!`
+          : `Hi Bryan, I'm ${clientName}. I'm interested in the guided tour with transportation included to visit: ${wishlistNames}. Please let me know available dates and any tour details. Contact me at: ${clientEmail} / ${clientPhone}. Thank you!`;
+      }
     }
 
     const encoded = encodeURIComponent(message);
@@ -581,13 +824,24 @@ export default function Home() {
       setFormError(lang === "es" ? "Por favor complete sus datos de contacto." : "Please fill out your contact details.");
       return;
     }
-    if (currentStep === 2 && (!qualification.budget || !qualification.financing)) {
-      setFormError(lang === "es" ? "Por favor complete su información financiera." : "Please fill out your financial information.");
-      return;
-    }
-    if (currentStep === 3 && !qualification.horizon) {
-      setFormError(lang === "es" ? "Por favor indique su horizonte de compra." : "Please indicate your purchase horizon.");
-      return;
+    if (activeFunnelType === "discovery_tour") {
+      if (currentStep === 2 && !tourDates) {
+        setFormError(lang === "es" ? "Por favor indique las fechas propuestas." : "Please indicate the proposed dates.");
+        return;
+      }
+      if (currentStep === 3 && !qualification.budget) {
+        setFormError(lang === "es" ? "Por favor complete su información financiera." : "Please fill out your financial information.");
+        return;
+      }
+    } else {
+      if (currentStep === 2 && (!qualification.budget || !qualification.financing)) {
+        setFormError(lang === "es" ? "Por favor complete su información financiera." : "Please fill out your financial information.");
+        return;
+      }
+      if (currentStep === 3 && !qualification.horizon) {
+        setFormError(lang === "es" ? "Por favor indique su horizonte de compra." : "Please indicate your purchase horizon.");
+        return;
+      }
     }
     setFormError("");
     setCurrentStep(prev => prev + 1);
@@ -661,8 +915,19 @@ export default function Home() {
 
   const allTags = useMemo(() => {
     const tags = new Set<string>();
-    properties.forEach(p => p.vibeTags.forEach(t => tags.add(t)));
+    properties.forEach(p => (p.vibeTags || []).forEach(t => tags.add(t)));
     return Array.from(tags).sort();
+  }, [properties]);
+
+  const segmentCounts = useMemo(() => {
+    const counts = { Luxury: 0, Standard: 0, Commercial: 0 };
+    properties.forEach(p => {
+      const segs = Array.isArray(p.segment) ? p.segment : (p.segment ? [p.segment] : []);
+      if (segs.includes("Luxury")) counts.Luxury++;
+      if (segs.includes("Standard")) counts.Standard++;
+      if (segs.includes("Commercial")) counts.Commercial++;
+    });
+    return counts;
   }, [properties]);
 
   const SERVICE_CARDS = useMemo(() => [
@@ -755,14 +1020,14 @@ export default function Home() {
       if (selectedAmenityGroups.length > 0) {
         const matchesAllGroups = selectedAmenityGroups.every(groupKey => {
           const group = AMENITY_GROUPS[groupKey as keyof typeof AMENITY_GROUPS];
-          return p.vibeTags.some(tag => group.tags.includes(tag));
+          return (p.vibeTags || []).some(tag => group.tags.includes(tag));
         });
         if (!matchesAllGroups) return false;
       }
 
       return true;
     });
-  }, [priceFilter, sizeFilter, provinceFilter, locationFilter, typeFilter, lifestyleFilter, transactionTypeFilter, selectedAmenityGroups, AMENITY_GROUPS, properties]);
+  }, [activeSegment, priceFilter, sizeFilter, provinceFilter, locationFilter, typeFilter, lifestyleFilter, transactionTypeFilter, selectedAmenityGroups, AMENITY_GROUPS, properties]);
 
   const toggleAmenityGroup = (groupKey: string) => {
     setSelectedAmenityGroups(prev =>
@@ -786,7 +1051,7 @@ export default function Home() {
               initial={{ scale: 0.8, opacity: 0 }}
               animate={{ scale: 1, opacity: 0.15 }}
               transition={{ duration: 1.5, ease: "easeOut" }}
-              className="absolute w-[400px] h-[400px] bg-[#d4af37] rounded-full blur-[100px] pointer-events-none"
+              className="absolute w-[400px] h-[400px] bg-[#d4af37] rounded-full blur-[100px] pointer-events-none hidden md:block"
             />
             
             <div className="relative flex flex-col items-center max-w-sm px-6">
@@ -797,12 +1062,10 @@ export default function Home() {
                 transition={{ duration: 1.2, ease: "easeOut" }}
                 className="relative w-48 h-48 md:w-60 md:h-60 rounded-3xl overflow-hidden shadow-2xl border border-white/5 bg-[#02140f]"
               >
-                <Image
+                <img
                   src={getAssetPath("/images/imagine-logo.jpg")}
                   alt="Imagine RE & PM Logo"
-                  fill
-                  className="object-cover"
-                  priority
+                  className="w-full h-full object-cover"
                 />
                 
                 {/* Golden "spike" shimmer flash */}
@@ -810,7 +1073,7 @@ export default function Home() {
                   initial={{ left: "-100%", opacity: 0 }}
                   animate={{ left: "200%", opacity: [0, 0.8, 0] }}
                   transition={{ delay: 1.4, duration: 1.2, ease: "easeInOut" }}
-                  className="absolute top-0 bottom-0 w-1/2 bg-gradient-to-r from-transparent via-[#d4af37]/35 to-transparent skew-x-12 pointer-events-none"
+                  className="absolute top-0 bottom-0 w-1/2 bg-gradient-to-r from-transparent via-[#d4af37]/35 to-transparent skew-x-12 pointer-events-none hidden md:block"
                 />
               </motion.div>
 
@@ -819,7 +1082,7 @@ export default function Home() {
                 initial={{ scale: 0.9, opacity: 0, border: "1px solid rgba(212,175,55,0.4)" }}
                 animate={{ scale: 1.3, opacity: [0, 0.5, 0], border: "1px solid rgba(212,175,55,0)" }}
                 transition={{ delay: 1.5, duration: 1.0, ease: "easeOut" }}
-                className="absolute inset-0 rounded-3xl pointer-events-none"
+                className="absolute inset-0 rounded-3xl pointer-events-none hidden md:block"
               />
               
               {/* Preloader progress bar */}
@@ -835,42 +1098,14 @@ export default function Home() {
           </motion.div>
         )}
       </AnimatePresence>
-      {/* Immersive Neuromarketing Background */}
+      {/* Immersive Neuromarketing Background (isolated state, zero root re-renders) */}
       <div className="fixed inset-0 z-[-1] overflow-hidden pointer-events-none bg-[#020f0a]">
-        {/* Background Image Layer with Crossfade */}
-        {siteSettings.rotatingBackgrounds.length === 0 ? (
-          <div className="absolute inset-0 opacity-65">
-            <Image
-              src={getAssetPath("/images/hero-cover.jpg")}
-              alt="Immersive Background"
-              fill
-              className="object-cover"
-              priority
-            />
-          </div>
-        ) : (
-          siteSettings.rotatingBackgrounds.map((bgSrc, index) => (
-            <motion.div
-              key={bgSrc + index}
-              className="absolute inset-0"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: index === bgIndex ? 0.80 : 0 }}
-              transition={{ duration: 2.0, ease: "easeInOut" }}
-            >
-              <Image
-                src={bgSrc}
-                alt="Immersive Background"
-                fill
-                className="object-cover animate-[pulse_10s_infinite_alternate]"
-                priority={index === 0}
-              />
-            </motion.div>
-          ))
-        )}
-        {/* Glassmorphism Blur Overlay (above the image) */}
-        <div className="absolute inset-0 bg-[#020f0a]/45 backdrop-blur-[3px] z-10" />
-        <div className="absolute top-0 right-0 w-[800px] h-[800px] bg-[#d4af37]/10 rounded-full blur-[150px] translate-x-1/3 -translate-y-1/3" />
-        <div className="absolute bottom-0 left-0 w-[600px] h-[600px] bg-emerald-900/10 rounded-full blur-[120px] -translate-x-1/3 translate-y-1/3" />
+        <RotatingBackgroundLayer
+          images={siteSettings.rotatingBackgrounds}
+          paused={isAdminOpen || Boolean(selectedProperty)}
+          opacityClass="opacity-70"
+        />
+        <div className="absolute inset-0 bg-[#020f0a]/70 z-10" />
       </div>
 
       {/* Navigation */}
@@ -988,29 +1223,15 @@ export default function Home() {
           {/* Hero Section with Rotating Background */}
           <section className="relative min-h-[95vh] flex items-center justify-center overflow-hidden py-24 mt-[88px]">
             <div className="absolute inset-0 z-0">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={bgIndex}
-                  initial={{ opacity: 0, scale: 1.05 }}
-                  animate={{ opacity: 0.80, scale: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 2.5, ease: "easeInOut" }}
-                  className="absolute inset-0"
-                >
-                  <Image 
-                    src={siteSettings.rotatingBackgrounds.length > 0 ? siteSettings.rotatingBackgrounds[bgIndex] : getAssetPath("/images/hero-cover.jpg")}
-                    alt="Background" 
-                    fill 
-                    className="object-cover" 
-                    priority
-                  />
-                </motion.div>
-              </AnimatePresence>
+              <RotatingBackgroundLayer
+                images={siteSettings.rotatingBackgrounds}
+                paused={isAdminOpen || Boolean(selectedProperty)}
+                opacityClass="opacity-80"
+              />
               {/* Dark dramatic overlay */}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#020f0a] via-[#02140f]/45 to-[#020f0a]/20 mix-blend-multiply" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#020f0a] via-[#02140f]/45 to-[#020f0a]/20" />
               {/* Additional radial glow for focus */}
               <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-transparent via-[#020f0a]/40 to-[#020f0a] pointer-events-none" />
-              <div className="absolute left-1/2 top-20 h-[420px] w-[420px] -translate-x-1/2 rounded-full bg-[#d4af37]/5 blur-[120px] pointer-events-none" />
             </div>
 
             <motion.div
@@ -1020,7 +1241,7 @@ export default function Home() {
               className="relative z-10 w-full max-w-5xl mx-4"
             >
               <TiltCard className="w-full">
-                <div className="grid gap-8 px-6 py-10 md:px-12 md:py-14 w-full rounded-[2.5rem] border border-white/5 bg-black/20 shadow-[0_40px_120px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.1)] backdrop-blur-3xl overflow-hidden">
+                <div className="grid gap-8 px-6 py-10 md:px-12 md:py-14 w-full rounded-[2.5rem] border border-white/5 bg-black/35 shadow-[0_40px_120px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.1)] backdrop-blur-md overflow-hidden">
                   <div className="absolute inset-0 bg-gradient-to-br from-white/[0.03] to-transparent pointer-events-none" />
               <div className="mx-auto w-fit rounded-full border border-white/10 bg-white/5 p-1 shadow-inner shadow-black/30">
                 <div className="relative h-28 w-28 overflow-hidden rounded-full border border-sunset/40">
@@ -1221,7 +1442,12 @@ export default function Home() {
                           <Icon size={22} className="transition duration-300" />
                         </div>
                         <div>
-                          <div className="font-serif text-base md:text-lg tracking-wide font-bold">{seg.label}</div>
+                          <div className="font-serif text-base md:text-lg tracking-wide font-bold flex items-center gap-2 flex-wrap">
+                            <span>{seg.label}</span>
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 border border-white/15">
+                              {segmentCounts[seg.id as keyof typeof segmentCounts]}
+                            </span>
+                          </div>
                           <div className="text-[11px] opacity-80 font-sans tracking-wide mt-1.5 leading-relaxed">{seg.desc}</div>
                         </div>
                       </div>
@@ -1864,23 +2090,31 @@ export default function Home() {
                     <div className="mb-6 flex justify-between items-center">
                       <div>
                         <span className="text-[9px] uppercase tracking-[0.3em] text-sunset font-semibold">
-                          {t.wishlist.steps.step} {currentStep} / 4
+                          {t.wishlist.steps.step} {currentStep} / {activeFunnelType === "discovery_tour" || !activeFunnelType ? 4 : 2}
                         </span>
-                        <h4 className="font-serif text-lg text-pearl mt-0.5">
+                        <h4 className="font-serif text-lg text-pearl mt-0.5 animate-none">
                           {currentStep === 1 && t.wishlist.steps.step1}
-                          {currentStep === 2 && t.wishlist.steps.step2}
+                          {currentStep === 2 && (
+                            activeFunnelType === "discovery_tour" ? (lang === "es" ? "2. Detalles del Tour" : "2. Tour Details") :
+                            activeFunnelType === "schedule" ? (lang === "es" ? "2. Agendar Cita" : "2. Schedule Call/Visit") :
+                            activeFunnelType === "inquiry" ? (lang === "es" ? "2. Realizar Consulta" : "2. Send Inquiry") :
+                            t.wishlist.steps.step2
+                          )}
                           {currentStep === 3 && t.wishlist.steps.step3}
                           {currentStep === 4 && t.wishlist.steps.step4}
                         </h4>
                       </div>
                       {/* Step Indicator dots */}
                       <div className="flex gap-1">
-                        {[1, 2, 3, 4].map(s => (
-                          <div 
-                            key={s} 
-                            className={`h-1.5 w-1.5 rounded-full transition-all duration-300 ${s === currentStep ? "bg-sunset w-3" : "bg-white/15"}`}
-                          />
-                        ))}
+                        {Array.from({ length: activeFunnelType === "discovery_tour" || !activeFunnelType ? 4 : 2 }).map((_, idx) => {
+                          const s = idx + 1;
+                          return (
+                            <div 
+                              key={s} 
+                              className={`h-1.5 w-1.5 rounded-full transition-all duration-300 ${s === currentStep ? "bg-sunset w-3" : "bg-white/15"}`}
+                            />
+                          );
+                        })}
                       </div>
                     </div>
 
@@ -1919,8 +2153,8 @@ export default function Home() {
                         </div>
                       )}
 
-                      {/* Step 2: Financial Profile */}
-                      {currentStep === 2 && (
+                      {/* Step 2: Financial Profile (Generic Funnel) */}
+                      {currentStep === 2 && !activeFunnelType && (
                         <div className="space-y-4">
                           <div>
                             <label className="block text-[9px] uppercase tracking-[0.25em] text-gray-400 mb-1.5">{t.wishlist.steps.budgetLabel}</label>
@@ -1958,8 +2192,164 @@ export default function Home() {
                         </div>
                       )}
 
-                      {/* Step 3: Purchase Horizon */}
-                      {currentStep === 3 && (
+                      {/* Step 2: Tour Details (Discovery Tour Funnel) */}
+                      {currentStep === 2 && activeFunnelType === "discovery_tour" && (
+                        <div className="space-y-4">
+                          <div>
+                            <label className="block text-[9px] uppercase tracking-[0.25em] text-gray-400 mb-1.5">{lang === "es" ? "Fechas propuestas de visita" : "Proposed tour dates"}</label>
+                            <input
+                              value={tourDates}
+                              onChange={(e) => setTourDates(e.target.value)}
+                              placeholder="e.g. 2026-10-12 to 2026-10-18"
+                              className="w-full rounded-2xl border border-white/10 bg-[#01140f] px-4 py-3.5 text-xs text-pearl outline-none focus:border-sunset"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[9px] uppercase tracking-[0.25em] text-gray-400 mb-1.5">{lang === "es" ? "Cantidad de Personas" : "Number of guests"}</label>
+                            <input
+                              type="number"
+                              min={1}
+                              value={tourPeople}
+                              onChange={(e) => setTourPeople(Number(e.target.value))}
+                              className="w-full rounded-2xl border border-white/10 bg-[#01140f] px-4 py-3.5 text-xs text-pearl outline-none focus:border-sunset"
+                            />
+                          </div>
+                          <div className="flex items-center gap-3 py-2">
+                            <input
+                              type="checkbox"
+                              id="tourLodging"
+                              checked={tourLodging}
+                              onChange={(e) => setTourLodging(e.target.checked)}
+                              className="w-4 h-4 rounded bg-transparent border border-sunset accent-sunset"
+                            />
+                            <label htmlFor="tourLodging" className="text-xs text-pearl cursor-pointer">
+                              {lang === "es" ? "¿Necesita hospedaje en nuestras villas boutique?" : "Need lodging in our boutique villas?"}
+                            </label>
+                          </div>
+                          {tourLodging && (
+                            <div>
+                              <label className="block text-[9px] uppercase tracking-[0.25em] text-gray-400 mb-1.5">{lang === "es" ? "Preferencia de Alojamiento" : "Lodging Preference"}</label>
+                              <div className="relative">
+                                <select
+                                  value={tourLodgingPref}
+                                  onChange={(e) => setTourLodgingPref(e.target.value)}
+                                  className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-4 py-3.5 rounded-2xl appearance-none focus:outline-none focus:border-sunset cursor-pointer pr-10"
+                                >
+                                  <option value="">{lang === "es" ? "-- Seleccionar --" : "-- Select --"}</option>
+                                  <option value="Villa de Lujo">{lang === "es" ? "Villa de Lujo" : "Luxury Villa"}</option>
+                                  <option value="Cabaña de Montaña">{lang === "es" ? "Cabaña de Montaña" : "Mountain Cabin"}</option>
+                                  <option value="Indiferente">{lang === "es" ? "Cualquiera" : "Indifferent / Any"}</option>
+                                </select>
+                                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-sunset" size={14} />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Step 2: Schedule Call/Visit (Schedule Funnel) */}
+                      {currentStep === 2 && activeFunnelType === "schedule" && (
+                        <div className="space-y-4">
+                          <div className="grid grid-cols-2 gap-4">
+                            <div>
+                              <label className="block text-[9px] uppercase tracking-[0.25em] text-gray-400 mb-1.5">{lang === "es" ? "Fecha sugerida" : "Preferred Date"}</label>
+                              <input
+                                type="date"
+                                value={preferredDate}
+                                onChange={(e) => setPreferredDate(e.target.value)}
+                                className="w-full rounded-2xl border border-white/10 bg-[#01140f] px-4 py-3.5 text-xs text-pearl outline-none focus:border-sunset"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[9px] uppercase tracking-[0.25em] text-gray-400 mb-1.5">{lang === "es" ? "Rango de hora" : "Time range"}</label>
+                              <input
+                                type="text"
+                                value={preferredTime}
+                                onChange={(e) => setPreferredTime(e.target.value)}
+                                placeholder="e.g. 2:00 PM - 4:00 PM"
+                                className="w-full rounded-2xl border border-white/10 bg-[#01140f] px-4 py-3.5 text-xs text-pearl outline-none focus:border-sunset"
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="block text-[9px] uppercase tracking-[0.25em] text-gray-400 mb-1.5">{lang === "es" ? "Medio de Contacto" : "Preferred Contact Method"}</label>
+                            <div className="relative">
+                              <select
+                                value={contactMethod}
+                                onChange={(e) => setContactMethod(e.target.value)}
+                                className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-4 py-3.5 rounded-2xl appearance-none focus:outline-none focus:border-sunset cursor-pointer pr-10"
+                              >
+                                <option value="WhatsApp">WhatsApp</option>
+                                <option value="Llamada Telefónica">{lang === "es" ? "Llamada Telefónica" : "Phone Call"}</option>
+                                <option value="Reunión Presencial">{lang === "es" ? "Reunión Presencial" : "In-Person Meeting"}</option>
+                              </select>
+                              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-sunset" size={14} />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="block text-[9px] uppercase tracking-[0.25em] text-gray-400 mb-1.5">{t.wishlist.steps.budgetLabel}</label>
+                            <div className="relative">
+                              <select 
+                                value={qualification.budget}
+                                onChange={(e) => handleQualificationChange("budget", e.target.value)}
+                                className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-4 py-3.5 rounded-2xl appearance-none focus:outline-none focus:border-sunset cursor-pointer pr-10"
+                              >
+                                <option value="">{lang === "es" ? "-- Seleccionar rango --" : "-- Select budget --"}</option>
+                                <option value="Under 500K">{lang === "es" ? "Menos de $500,000" : "Under $500,000"}</option>
+                                <option value="500K - 1.5M">$500,000 - $1,500,000</option>
+                                <option value="1.5M - 5M">$1,500,000 - $5,000,000</option>
+                                <option value="Over 5M">{lang === "es" ? "Más de $5,000,000" : "Over $5,000,000"}</option>
+                              </select>
+                              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-sunset" size={14} />
+                            </div>
+                          </div>
+                          <div className="flex items-start gap-3 mt-4 p-4 rounded-xl border border-white/5 bg-[#01140f]">
+                            <input 
+                              type="checkbox"
+                              checked={gdprConsent}
+                              onChange={(e) => setGdprConsent(e.target.checked)}
+                              className="mt-1 flex-shrink-0 w-4 h-4 rounded bg-transparent border border-sunset accent-sunset"
+                            />
+                            <div className="text-[10px] text-gray-400 font-sans leading-relaxed">
+                              {lang === "es" 
+                                ? "Consiento el tratamiento de mis datos personales para ser contactado según la Política de Privacidad." 
+                                : "I consent to the processing of my personal data to be contacted according to the Privacy Policy."}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Step 2: Inquiry message (Inquiry Funnel) */}
+                      {currentStep === 2 && activeFunnelType === "inquiry" && (
+                        <div className="space-y-4">
+                          <div>
+                            <label className="block text-[9px] uppercase tracking-[0.25em] text-gray-400 mb-1.5">{lang === "es" ? "Su Mensaje o Consulta" : "Your Message or Inquiry"}</label>
+                            <textarea
+                              value={inquiryMessage}
+                              onChange={(e) => setInquiryMessage(e.target.value)}
+                              rows={4}
+                              placeholder={lang === "es" ? "Deseo conocer más detalles de esta propiedad..." : "I'd like to request more details..."}
+                              className="w-full rounded-2xl border border-white/10 bg-[#01140f] px-4 py-3.5 text-xs text-pearl outline-none focus:border-sunset resize-none"
+                            />
+                          </div>
+                          <div className="flex items-start gap-3 mt-4 p-4 rounded-xl border border-white/5 bg-[#01140f]">
+                            <input 
+                              type="checkbox"
+                              checked={gdprConsent}
+                              onChange={(e) => setGdprConsent(e.target.checked)}
+                              className="mt-1 flex-shrink-0 w-4 h-4 rounded bg-transparent border border-sunset accent-sunset"
+                            />
+                            <div className="text-[10px] text-gray-400 font-sans leading-relaxed">
+                              {lang === "es" 
+                                ? "Consiento el tratamiento de mis datos personales para ser contactado según la Política de Privacidad." 
+                                : "I consent to the processing of my personal data to be contacted according to the Privacy Policy."}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Step 3: Purchase Horizon (Generic & Discovery Tour) */}
+                      {currentStep === 3 && (activeFunnelType === "discovery_tour" || !activeFunnelType) && (
                         <div className="space-y-4">
                           <div>
                             <label className="block text-[9px] uppercase tracking-[0.25em] text-gray-400 mb-1.5">{t.wishlist.steps.horizonLabel}</label>
@@ -1980,8 +2370,31 @@ export default function Home() {
                         </div>
                       )}
 
-                      {/* Step 4: Motivation & Service Requested */}
-                      {currentStep === 4 && (
+                      {/* Step 3 (Discovery Tour): Financial Profile */}
+                      {currentStep === 3 && activeFunnelType === "discovery_tour" && (
+                        <div className="space-y-4">
+                          <div>
+                            <label className="block text-[9px] uppercase tracking-[0.25em] text-gray-400 mb-1.5">{t.wishlist.steps.budgetLabel}</label>
+                            <div className="relative">
+                              <select 
+                                value={qualification.budget}
+                                onChange={(e) => handleQualificationChange("budget", e.target.value)}
+                                className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs font-sans px-4 py-3.5 rounded-2xl appearance-none focus:outline-none focus:border-sunset cursor-pointer pr-10"
+                              >
+                                <option value="">{lang === "es" ? "-- Seleccionar rango --" : "-- Select budget --"}</option>
+                                <option value="Under 500K">{lang === "es" ? "Menos de $500,000" : "Under $500,000"}</option>
+                                <option value="500K - 1.5M">$500,000 - $1,500,000</option>
+                                <option value="1.5M - 5M">$1,500,000 - $5,000,000</option>
+                                <option value="Over 5M">{lang === "es" ? "Más de $5,000,000" : "Over $5,000,000"}</option>
+                              </select>
+                              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-sunset" size={14} />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Step 4: Motivation & requested service (Generic & Discovery Tour) */}
+                      {currentStep === 4 && (activeFunnelType === "discovery_tour" || !activeFunnelType) && (
                         <div className="space-y-4">
                           <div>
                             <label className="block text-[9px] uppercase tracking-[0.25em] text-gray-400 mb-1.5">{t.wishlist.steps.motivationLabel}</label>
@@ -2000,37 +2413,37 @@ export default function Home() {
                             </div>
                           </div>
 
-                          <div>
-                            <label className="block text-[9px] uppercase tracking-[0.25em] text-gray-400 mb-1.5">{(t.wishlist.steps as any).serviceLabel}</label>
-                            <div className="relative">
-                              <select 
-                                value={qualification.requestedService}
-                                onChange={(e) => handleQualificationChange("requestedService", e.target.value)}
-                                className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs font-sans px-4 py-3.5 rounded-2xl appearance-none focus:outline-none focus:border-sunset cursor-pointer pr-10 animate-none"
-                              >
-                                <option value="">{lang === "es" ? "-- Seleccionar opción --" : "-- Select option --"}</option>
-                                <option value="information">{(t.wishlist.steps as any).serviceOption1}</option>
-                                <option value="visit">{(t.wishlist.steps as any).serviceOption2}</option>
-                                <option value="guided_tour">{(t.wishlist.steps as any).serviceOption3}</option>
-                              </select>
-                              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-sunset" size={14} />
+                          {!activeFunnelType && (
+                            <div>
+                              <label className="block text-[9px] uppercase tracking-[0.25em] text-gray-400 mb-1.5">{(t.wishlist.steps as any).serviceLabel}</label>
+                              <div className="relative">
+                                <select 
+                                  value={qualification.requestedService}
+                                  onChange={(e) => handleQualificationChange("requestedService", e.target.value)}
+                                  className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs font-sans px-4 py-3.5 rounded-2xl appearance-none focus:outline-none focus:border-sunset cursor-pointer pr-10 animate-none"
+                                >
+                                  <option value="">{lang === "es" ? "-- Seleccionar opción --" : "-- Select option --"}</option>
+                                  <option value="information">{(t.wishlist.steps as any).serviceOption1}</option>
+                                  <option value="visit">{(t.wishlist.steps as any).serviceOption2}</option>
+                                  <option value="guided_tour">{(t.wishlist.steps as any).serviceOption3}</option>
+                                </select>
+                                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-sunset" size={14} />
+                              </div>
                             </div>
-                          </div>
-                        </div>
-                      )}
+                          )}
 
-                      {currentStep === 4 && (
-                        <div className="flex items-start gap-3 mt-4 p-4 rounded-xl border border-white/5 bg-[#01140f]">
-                          <input 
-                            type="checkbox"
-                            checked={gdprConsent}
-                            onChange={(e) => setGdprConsent(e.target.checked)}
-                            className="mt-1 flex-shrink-0 w-4 h-4 rounded bg-transparent border border-sunset accent-sunset"
-                          />
-                          <div className="text-[10px] text-gray-400 font-sans leading-relaxed">
-                            {lang === "es" 
-                              ? "Consiento el tratamiento de mis datos personales para ser contactado según la Política de Privacidad. Mis datos están protegidos y cifrados por Ruta Digital Shield." 
-                              : "I consent to the processing of my personal data to be contacted according to the Privacy Policy. My data is protected and encrypted by Ruta Digital Shield."}
+                          <div className="flex items-start gap-3 mt-4 p-4 rounded-xl border border-white/5 bg-[#01140f]">
+                            <input 
+                              type="checkbox"
+                              checked={gdprConsent}
+                              onChange={(e) => setGdprConsent(e.target.checked)}
+                              className="mt-1 flex-shrink-0 w-4 h-4 rounded bg-transparent border border-sunset accent-sunset"
+                            />
+                            <div className="text-[10px] text-gray-400 font-sans leading-relaxed">
+                              {lang === "es" 
+                                ? "Consiento el tratamiento de mis datos personales para ser contactado según la Política de Privacidad." 
+                                : "I consent to the processing of my personal data to be contacted according to the Privacy Policy."}
+                            </div>
                           </div>
                         </div>
                       )}
@@ -2043,12 +2456,12 @@ export default function Home() {
                           <button
                             type="button"
                             onClick={handleBackStep}
-                            className="flex-1 py-3.5 rounded-2xl border border-white/10 hover:border-sunset text-xs uppercase tracking-widest text-pearl font-semibold flex items-center justify-center gap-1.5 cursor-pointer font-bold"
+                            className="flex-1 py-3.5 rounded-2xl border border-white/10 hover:border-sunset text-xs uppercase tracking-widest text-pearl font-semibold flex items-center justify-center gap-1.5 cursor-pointer font-bold animate-none"
                           >
                             <ArrowLeft size={13} /> {t.wishlist.steps.back}
                           </button>
                         )}
-                        {currentStep < 4 ? (
+                        {currentStep < (activeFunnelType === "discovery_tour" || !activeFunnelType ? 4 : 2) ? (
                           <button
                             type="button"
                             onClick={handleNextStep}
@@ -2059,18 +2472,9 @@ export default function Home() {
                         ) : (
                           <button
                             type="submit"
-                            disabled={!clientName || !clientEmail || !clientPhone || !qualification.budget || !qualification.financing || !qualification.horizon || !qualification.motivation || !qualification.requestedService || !gdprConsent}
-                            className="flex-1 py-3.5 rounded-2xl bg-sunset text-jungle hover:bg-white text-xs uppercase tracking-widest font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-lg shadow-sunset/10 disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-gray-800 disabled:text-gray-500 transition-colors"
+                            className="flex-1 py-3.5 rounded-2xl bg-sunset text-jungle hover:bg-white text-xs uppercase tracking-widest font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-lg shadow-sunset/10 transition-colors"
                           >
-                            {(!clientName || !clientEmail || !clientPhone || !qualification.budget || !qualification.financing || !qualification.horizon || !qualification.motivation || !qualification.requestedService || !gdprConsent) ? (
-                              <>
-                                <Shield size={13} /> {lang === "es" ? "Bloqueado - Complete formulario" : "Locked - Complete form"}
-                              </>
-                            ) : (
-                              <>
-                                <Send size={13} /> {lang === "es" ? "Consultar disponibilidad / Solicitar asesoría" : "Consult Availability / Request Advisory"}
-                              </>
-                            )}
+                            <Send size={13} /> {lang === "es" ? "Enviar Solicitud / Consulta" : "Submit Request / Inquiry"}
                           </button>
                         )}
                       </div>
@@ -2621,20 +3025,64 @@ export default function Home() {
               </div>
 
               {/* Sticky CTA */}
-              <div className="p-6 bg-[#011a14] border-t border-white/10 mt-auto">
-                <button 
-                  onClick={() => {
-                    if (!wishlistedIds.includes(selectedProperty.id)) {
-                      setWishlistedIds(prev => [...prev, selectedProperty.id]);
-                    }
-                    setSelectedProperty(null);
-                    setModalTab("360");
-                    setIsWishlistOpen(true);
-                  }}
-                  className="w-full bg-sunset text-jungle py-4 font-sans uppercase tracking-[0.2em] text-xs font-bold flex items-center justify-center gap-3 hover:bg-white transition-colors duration-250 cursor-pointer"
-                >
-                  {t.modal.bookTour} <ChevronRight size={14} />
-                </button>
+              <div className="p-6 bg-[#011a14] border-t border-white/10 mt-auto flex flex-col gap-3">
+                <div className="text-center">
+                  <span className="text-[10px] uppercase tracking-[0.25em] text-[#d4af37] font-semibold">
+                    {lang === "es" ? "¿Interesado en esta propiedad?" : "Interested in this property?"}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <button 
+                    onClick={() => {
+                      if (!wishlistedIds.includes(selectedProperty.id)) {
+                        setWishlistedIds(prev => [...prev, selectedProperty.id]);
+                      }
+                      setSelectedProperty(null);
+                      setModalTab("360");
+                      setActiveFunnelType("discovery_tour");
+                      setQualification(prev => ({ ...prev, requestedService: "guided_tour" }));
+                      setCurrentStep(1);
+                      setIsWishlistOpen(true);
+                    }}
+                    className="bg-sunset text-jungle py-3 px-2.5 font-sans uppercase tracking-[0.08em] text-[10px] font-bold flex items-center justify-center gap-1.5 hover:bg-white transition-colors duration-250 cursor-pointer rounded-xl shadow-lg shadow-sunset/10"
+                  >
+                    <span>{lang === "es" ? "🚐 Discovery Tour" : "🚐 Discovery Tour"}</span>
+                  </button>
+
+                  <button 
+                    onClick={() => {
+                      if (!wishlistedIds.includes(selectedProperty.id)) {
+                        setWishlistedIds(prev => [...prev, selectedProperty.id]);
+                      }
+                      setSelectedProperty(null);
+                      setModalTab("360");
+                      setActiveFunnelType("schedule");
+                      setQualification(prev => ({ ...prev, requestedService: "visit" }));
+                      setCurrentStep(1);
+                      setIsWishlistOpen(true);
+                    }}
+                    className="bg-transparent border border-[#d4af37] text-[#d4af37] py-3 px-2.5 font-sans uppercase tracking-[0.08em] text-[10px] font-bold flex items-center justify-center gap-1.5 hover:bg-[#d4af37]/15 transition-all duration-250 cursor-pointer rounded-xl"
+                  >
+                    <span>{lang === "es" ? "📅 Agendar Visita" : "📅 Book Visit / Call"}</span>
+                  </button>
+
+                  <button 
+                    onClick={() => {
+                      if (!wishlistedIds.includes(selectedProperty.id)) {
+                        setWishlistedIds(prev => [...prev, selectedProperty.id]);
+                      }
+                      setSelectedProperty(null);
+                      setModalTab("360");
+                      setActiveFunnelType("inquiry");
+                      setQualification(prev => ({ ...prev, requestedService: "information" }));
+                      setCurrentStep(1);
+                      setIsWishlistOpen(true);
+                    }}
+                    className="bg-white/5 border border-white/10 text-pearl py-3 px-2.5 font-sans uppercase tracking-[0.08em] text-[10px] font-bold flex items-center justify-center gap-1.5 hover:bg-white/10 transition-colors duration-250 cursor-pointer rounded-xl"
+                  >
+                    <span>{lang === "es" ? "💬 Consultar" : "💬 Send Inquiry"}</span>
+                  </button>
+                </div>
               </div>
             </motion.div>
           </motion.div>
@@ -2719,6 +3167,7 @@ export default function Home() {
           siteSettings={siteSettings}
           onUpdateSiteSettings={handleUpdateSiteSettings}
           lang={lang}
+          rates={rates}
           onClose={() => setIsAdminOpen(false)}
         />
       )}

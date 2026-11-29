@@ -15,12 +15,13 @@ import SettingsTab from "./dashboard/SettingsTab";
 import PMCRUD from "./dashboard/PMCRUD";
 import GlobalSettings from "./dashboard/GlobalSettings";
 import { PMProperty, GlobalSiteSettings } from "@/constants/properties";
+import { getCloudUserEmail } from "@/utils/firebase";
 
 interface AdminDashboardProps {
   properties: Property[];
-  onAddProperty: (p: Property) => void;
-  onUpdateProperty: (p: Property) => void;
-  onDeleteProperty: (id: string) => void;
+  onAddProperty: (p: Property) => void | Promise<unknown>;
+  onUpdateProperty: (p: Property) => void | Promise<unknown>;
+  onDeleteProperty: (id: string) => void | Promise<unknown>;
   propertyTypes: PropertyType[];
   onUpdatePropertyTypes: (types: PropertyType[]) => void;
   regions: Region[];
@@ -76,6 +77,10 @@ export default function AdminDashboard({
   const [leads, setLeads] = useState<Lead[]>([]);
   const [postingDates, setPostingDates] = useState<Record<string, string>>({});
   const [crmAlert, setCrmAlert] = useState<string | null>(null);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [cloudStatus, setCloudStatus] = useState<
+    { state: "checking" } | { state: "connected"; email: string } | { state: "disconnected"; error: string }
+  >({ state: "checking" });
 
   // Seed / Load Collaborators, Session, Leads & Postings on Mount
   useEffect(() => {
@@ -93,7 +98,7 @@ export default function AdminDashboard({
     }
     setCollaborators(colsList);
 
-    // Session check
+    // Session check (+ verify the Firebase Auth session that publishing depends on)
     const activeSessionUser = sessionStorage.getItem("imagine_admin_username");
     if (activeSessionUser) {
       const match = colsList.find(c => c.username === activeSessionUser);
@@ -101,6 +106,17 @@ export default function AdminDashboard({
         setCurrentUser(match);
         setIsAuthorized(true);
       }
+      getCloudUserEmail().then(email => {
+        if (email) {
+          setCloudStatus({ state: "connected", email });
+          if (!match) {
+            setCurrentUser({ id: "fb-admin", name: email, username: activeSessionUser, password: "", role: "Administrador" });
+            setIsAuthorized(true);
+          }
+        } else {
+          setCloudStatus({ state: "disconnected", error: "no-session" });
+        }
+      });
     }
 
     // 2. Leads
@@ -185,7 +201,7 @@ export default function AdminDashboard({
 
   // Cruce Inteligente (Advanced matching by budget, region & lifestyle motivation)
   const handleAddPropertyWithMatching = (newProp: Property) => {
-    onAddProperty(newProp);
+    const savePromise = onAddProperty(newProp);
     
     // Scan leads for a match
     const matches = leads.filter(l => {
@@ -214,11 +230,14 @@ export default function AdminDashboard({
       );
       setTimeout(() => setCrmAlert(null), 10000);
     }
+
+    return savePromise;
   };
 
-  const handleLoginSubmit = (e: FormEvent) => {
+  const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setLoginError("");
+    setIsLoggingIn(true);
 
     const storedCols = localStorage.getItem("imagine_collaborators");
     let colsList: Collaborator[] = [];
@@ -231,19 +250,58 @@ export default function AdminDashboard({
       ];
     }
 
-    const match = colsList.find(c => c.username === loginUsername && c.password === loginPassword);
+    const localMatch = colsList.find(c => c.username === loginUsername && c.password === loginPassword);
+
+    // Firebase Auth sign-in is REQUIRED to publish to the cloud (Firestore/Storage rules
+    // reject anonymous writes). Firebase passwords must be at least 6 characters.
+    let cloudEmail: string | null = null;
+    let cloudError = "";
+    try {
+      const { initFirebase } = await import("@/utils/firebase");
+      const { signInWithEmailAndPassword } = await import("firebase/auth");
+      const fb = await initFirebase();
+      if (fb && fb.auth) {
+        const emailToUse = loginUsername.includes("@")
+          ? loginUsername
+          : loginUsername === "admin" ? "admin@imaginere.com" : loginUsername;
+        const cred = await signInWithEmailAndPassword(fb.auth, emailToUse, loginPassword);
+        cloudEmail = cred.user.email || emailToUse;
+      }
+    } catch (err: any) {
+      cloudError = err?.code || err?.message || "auth/unknown";
+      console.warn("Firebase Auth sign-in failed:", cloudError);
+    }
+
+    // Accept either a local collaborator OR a valid Firebase account.
+    const match: Collaborator | null = localMatch || (cloudEmail
+      ? { id: "fb-admin", name: cloudEmail, username: loginUsername, password: "", role: "Administrador" }
+      : null);
+
+    setIsLoggingIn(false);
     if (match) {
       setCurrentUser(match);
       setIsAuthorized(true);
+      setCloudStatus(cloudEmail ? { state: "connected", email: cloudEmail } : { state: "disconnected", error: cloudError });
       sessionStorage.setItem("imagine_admin_username", match.username);
     } else {
       setLoginError(lang === "es" ? "Usuario o contraseña incorrectos." : "Invalid username or password.");
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      const { initFirebase } = await import("@/utils/firebase");
+      const { signOut } = await import("firebase/auth");
+      const fb = await initFirebase();
+      if (fb && fb.auth) {
+        await signOut(fb.auth);
+      }
+    } catch (e) {
+      console.error(e);
+    }
     setIsAuthorized(false);
     setCurrentUser(null);
+    setCloudStatus({ state: "checking" });
     sessionStorage.removeItem("imagine_admin_username");
   };
 
@@ -321,9 +379,10 @@ export default function AdminDashboard({
               </button>
               <button
                 type="submit"
-                className="flex-1 bg-[#d4af37] text-[#02140f] hover:bg-white text-xs py-3 rounded-xl uppercase tracking-widest font-bold cursor-pointer text-center transition"
+                disabled={isLoggingIn}
+                className="flex-1 bg-[#d4af37] text-[#02140f] hover:bg-white text-xs py-3 rounded-xl uppercase tracking-widest font-bold cursor-pointer text-center transition disabled:opacity-60 disabled:cursor-wait"
               >
-                {lang === "es" ? "Entrar" : "Login"}
+                {isLoggingIn ? (lang === "es" ? "Conectando..." : "Connecting...") : (lang === "es" ? "Entrar" : "Login")}
               </button>
             </div>
           </form>
@@ -350,6 +409,20 @@ export default function AdminDashboard({
             </div>
           </div>
           <div className="flex items-center gap-4">
+            {cloudStatus.state !== "checking" && (
+              <span
+                title={cloudStatus.state === "connected" ? cloudStatus.email : cloudStatus.error}
+                className={`hidden sm:inline-flex px-2.5 py-1 rounded-full border text-[8px] font-mono uppercase tracking-widest ${
+                  cloudStatus.state === "connected"
+                    ? "border-emerald-500/40 text-emerald-300 bg-emerald-500/10"
+                    : "border-rose-500/40 text-rose-300 bg-rose-500/10"
+                }`}
+              >
+                {cloudStatus.state === "connected"
+                  ? (lang === "es" ? "☁ Nube conectada" : "☁ Cloud connected")
+                  : (lang === "es" ? "☁ Nube desconectada" : "☁ Cloud offline")}
+              </span>
+            )}
             {currentUser && (
               <div className="hidden sm:flex flex-col text-right">
                 <span className="text-[10px] text-white font-sans font-medium">{currentUser.name}</span>
@@ -372,6 +445,26 @@ export default function AdminDashboard({
             </button>
           </div>
         </div>
+
+        {/* Cloud publishing status: without a Firebase session NOTHING reaches the client view */}
+        {cloudStatus.state === "disconnected" && (
+          <div className="bg-rose-600/20 border-b border-rose-500 text-rose-200 px-6 py-3.5 text-xs flex items-start gap-3 font-sans">
+            <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+            <span>
+              {lang === "es" ? (
+                <>
+                  <strong>Sin conexión de publicación a la nube</strong> ({cloudStatus.error}). Lo que guarde quedará SOLO en este navegador y los clientes no lo verán.
+                  {" "}Solución: en Firebase Console → Authentication, habilite Correo/Contraseña y cree <strong>admin@imaginere.com</strong> con una contraseña de 6+ caracteres; luego pulse <em>Salir</em> y entre con usuario <strong>admin</strong> y ESA contraseña.
+                </>
+              ) : (
+                <>
+                  <strong>Cloud publishing is offline</strong> ({cloudStatus.error}). Anything you save stays ONLY in this browser and clients won&apos;t see it.
+                  {" "}Fix: in Firebase Console → Authentication enable Email/Password and create <strong>admin@imaginere.com</strong> with a 6+ character password; then <em>Logout</em> and sign in as <strong>admin</strong> with THAT password.
+                </>
+              )}
+            </span>
+          </div>
+        )}
 
         {/* Dynamic Alerts Banner */}
         {crmAlert && (

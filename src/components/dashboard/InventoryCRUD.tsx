@@ -4,6 +4,7 @@ import { useState, useMemo, useRef, type FormEvent } from "react";
 import { Plus, Trash2, Edit2, ChevronDown, ChevronUp, Download, Check, RefreshCw, X, Upload } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Property, PROVINCE_REGIONS, PropertyType, Region, PropertyPanorama } from "@/constants/properties";
+import { getAssetPath } from "@/utils/paths";
 
 interface Collaborator {
   id: string;
@@ -13,11 +14,52 @@ interface Collaborator {
   role: string;
 }
 
+/**
+ * Downscale + JPEG-encode an image file in the browser. Uses createImageBitmap when
+ * available (decodes off the main thread, so large photos don't freeze the page).
+ */
+async function compressImageFile(file: File, maxWidth: number, quality: number): Promise<string> {
+  let source: ImageBitmap | HTMLImageElement;
+  let srcW: number;
+  let srcH: number;
+  let objectUrl: string | null = null;
+
+  if (typeof createImageBitmap === "function") {
+    const bmp = await createImageBitmap(file);
+    source = bmp; srcW = bmp.width; srcH = bmp.height;
+  } else {
+    objectUrl = URL.createObjectURL(file);
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = objectUrl!;
+    });
+    source = img; srcW = img.naturalWidth; srcH = img.naturalHeight;
+  }
+
+  try {
+    const scale = srcW > maxWidth ? maxWidth / srcW : 1;
+    const width = Math.round(srcW * scale);
+    const height = Math.round(srcH * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas 2D not available");
+    ctx.drawImage(source, 0, 0, width, height);
+    return canvas.toDataURL("image/jpeg", quality);
+  } finally {
+    if ("close" in source && typeof source.close === "function") source.close();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
 interface InventoryCRUDProps {
   properties: Property[];
-  onAddProperty: (p: Property) => void;
-  onUpdateProperty: (p: Property) => void;
-  onDeleteProperty: (id: string) => void;
+  onAddProperty: (p: Property) => void | Promise<unknown>;
+  onUpdateProperty: (p: Property) => void | Promise<unknown>;
+  onDeleteProperty: (id: string) => void | Promise<unknown>;
   propertyTypes: PropertyType[];
   regions: Region[];
   lang: "en" | "es";
@@ -44,6 +86,7 @@ export default function InventoryCRUD({
 
   // Simulated WebP progress states
   const [isUploading, setIsUploading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadLogs, setUploadLogs] = useState<string[]>([]);
 
@@ -53,37 +96,40 @@ export default function InventoryCRUD({
   const [customAmenityInput, setCustomAmenityInput] = useState("");
   const panoramaInputRef = useRef<HTMLInputElement>(null);
 
-  const handlePanoramaFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-    
+  const handlePanoramaFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = ""; // allow re-selecting the same file later
+    if (files.length === 0) return;
+
+    setIsUploading(true);
+    setUploadProgress(0);
+    setUploadLogs([`[360°] Optimizando ${files.length} panorama(s)...`]);
+
+    // Raw DJI panoramas are often 10–25 MB; downscale to 4096px wide JPEG so the
+    // browser doesn't freeze and the upload fits Firebase Storage limits.
     const newPanoramas: PropertyPanorama[] = [];
-    let processed = 0;
-    
-    Array.from(files).forEach((file, index) => {
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        if (ev.target?.result) {
-          const defaultTitle = file.name.substring(0, file.name.lastIndexOf('.')) || `Scene ${index + 1}`;
-          newPanoramas.push({
-            url: ev.target.result as string,
-            title: defaultTitle
-          });
-        }
-        processed++;
-        if (processed === files.length) {
-          setCrudForm(prev => {
-            const updatedPanos = [...(prev.panoramas || []), ...newPanoramas];
-            return {
-              ...prev,
-              panorama: prev.panorama || updatedPanos[0]?.url || "",
-              panoramas: updatedPanos
-            };
-          });
-        }
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      try {
+        const url = await compressImageFile(file, 4096, 0.8);
+        const defaultTitle = file.name.substring(0, file.name.lastIndexOf('.')) || `Scene ${i + 1}`;
+        newPanoramas.push({ url, title: defaultTitle });
+        setUploadLogs(prev => [...prev, `[360°] ✓ ${file.name} → ${(url.length * 0.75 / 1024).toFixed(0)} KB`]);
+      } catch (err) {
+        setUploadLogs(prev => [...prev, `[360°] ✗ No se pudo leer ${file.name}`]);
+      }
+      setUploadProgress(Math.round(((i + 1) / files.length) * 100));
+    }
+
+    setCrudForm(prev => {
+      const updatedPanos = [...(prev.panoramas || []), ...newPanoramas];
+      return {
+        ...prev,
+        panorama: prev.panorama || updatedPanos[0]?.url || "",
+        panoramas: updatedPanos
       };
-      reader.readAsDataURL(file);
     });
+    setIsUploading(false);
   };
 
   const [crudForm, setCrudForm] = useState({
@@ -163,61 +209,39 @@ export default function InventoryCRUD({
       const fileNum = i + 1;
       setUploadLogs(prev => [...prev, `[System] Procesando archivo ${fileNum} de ${files.length}: ${file.name}...`]);
 
-      const base64 = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          const img = new Image();
-          img.onload = () => {
-            const canvas = document.createElement("canvas");
-            let width = img.width;
-            let height = img.height;
-            
-            const MAX_WIDTH = 1000;
-            if (width > MAX_WIDTH) {
-              height = Math.round((height * MAX_WIDTH) / width);
-              width = MAX_WIDTH;
-            }
-            
-            canvas.width = width;
-            canvas.height = height;
-            
-            const ctx = canvas.getContext("2d");
-            if (ctx) {
-              ctx.drawImage(img, 0, 0, width, height);
-            }
-            
-            const result = canvas.toDataURL("image/jpeg", 0.78);
-            resolve(result);
-          };
-          img.src = event.target?.result as string;
-        };
-        reader.readAsDataURL(file);
-      });
+      let base64: string;
+      try {
+        // 1600px / q0.78: sharp enough for a luxury listing; uploaded to Firebase Storage on publish
+        base64 = await compressImageFile(file, 1600, 0.78);
+      } catch (err) {
+        setUploadLogs(prev => [...prev, `[System] ✗ No se pudo leer ${file.name} (¿formato HEIC?). Se omitió.`]);
+        continue;
+      }
 
       compressedResults.push(base64);
       const currentProgress = Math.round((fileNum / files.length) * 100);
       setUploadProgress(currentProgress);
-      setUploadLogs(prev => [...prev, `[System] ✓ Optimizado ${file.name} a ${(base64.length / 1024).toFixed(1)} KB.`]);
+      setUploadLogs(prev => [...prev, `[System] ✓ Optimizado ${file.name} a ${(base64.length * 0.75 / 1024).toFixed(0)} KB.`]);
+      // Yield a frame between files so the browser stays responsive while compressing large batches
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     }
 
     setUploadLogs(prev => [...prev, `[System] ¡Todos los archivos procesados con éxito!`]);
 
-    setTimeout(() => {
-      setCrudForm(prev => {
-        const newGallery = [...(prev.gallery || []), ...compressedResults];
-        const currentCover = prev.image;
-        const newCover = (!currentCover || currentCover === "/images/jungle.png") && compressedResults.length > 0
-          ? compressedResults[0]
-          : currentCover;
+    setCrudForm(prev => {
+      const newGallery = [...(prev.gallery || []), ...compressedResults];
+      const currentCover = prev.image;
+      const newCover = (!currentCover || currentCover === "/images/jungle.png") && compressedResults.length > 0
+        ? compressedResults[0]
+        : currentCover;
 
-        return {
-          ...prev,
-          image: newCover,
-          gallery: newGallery
-        };
-      });
-      setIsUploading(false);
-    }, 600);
+      return {
+        ...prev,
+        image: newCover,
+        gallery: newGallery
+      };
+    });
+    setIsUploading(false);
   };
 
   const handleAddCustomAmenity = () => {
@@ -233,31 +257,71 @@ export default function InventoryCRUD({
     setCustomAmenityInput("");
   };
 
-  const handleCrudSubmit = (e: FormEvent) => {
+  const handleCrudSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
+    if (isUploading) {
+      alert(lang === "es" ? "Espere a que terminen de procesarse las fotos." : "Please wait until the photos finish processing.");
+      return;
+    }
+
+    const finalName = (crudForm.name.trim() || crudForm.nameEs.trim());
+    const finalNameEs = (crudForm.nameEs.trim() || crudForm.name.trim());
+    const finalDesc = (crudForm.description.trim() || crudForm.descriptionEs.trim());
+    const finalDescEs = (crudForm.descriptionEs.trim() || crudForm.description.trim());
+
+    if (!finalName) {
+      alert(lang === "es" ? "Por favor ingrese el nombre de la propiedad." : "Please enter the property name.");
+      return;
+    }
+
+    if (!finalDesc) {
+      alert(lang === "es" ? "Por favor ingrese una descripción para la propiedad." : "Please enter a description for the property.");
+      return;
+    }
+
+    const finalPrice = Number(crudForm.price) || 0;
+    if (finalPrice <= 0) {
+      alert(lang === "es" ? "Por favor ingrese un precio válido para la propiedad." : "Please enter a valid price for the property.");
+      return;
+    }
+
+    const finalLocation = crudForm.location.trim() || `${crudForm.province}, Costa Rica`;
+    const finalApproxLocation = crudForm.approxLocation.trim() || finalLocation;
+
     const formattedTags = crudForm.vibeTags.split(",").map(t => t.trim()).filter(Boolean);
+
+    // Ensure segment is always an array with at least one segment
+    const rawSegment = Array.isArray(crudForm.segment) ? crudForm.segment : [crudForm.segment];
+    const cleanSegment = rawSegment.length > 0 ? rawSegment : ["Luxury"];
+
+    // Ensure type is always an array
+    const rawType = Array.isArray(crudForm.type) ? crudForm.type : [crudForm.type];
+    const cleanType = rawType.length > 0 ? rawType : ["Casa"];
 
     const propertyData: Property = {
       id: editingPropertyId || `prop-${Date.now()}`,
-      name: crudForm.name,
-      location: crudForm.location,
-      price: Number(crudForm.price),
+      name: finalName,
+      nameEs: finalNameEs,
+      description: finalDesc,
+      descriptionEs: finalDescEs,
+      location: finalLocation,
+      price: finalPrice,
       m2: Number(crudForm.constructionSizeM2 || 0),
       sqft: Math.round(Number(crudForm.constructionSizeM2 || 0) * 10.76391),
       acres: Number((Number(crudForm.lotSizeM2 || 0) / 4046.85642).toFixed(4)),
-      lotSizeM2: Number(crudForm.lotSizeM2),
-      constructionSizeM2: Number(crudForm.constructionSizeM2),
-      suites: Number(crudForm.suites),
+      lotSizeM2: Number(crudForm.lotSizeM2 || 0),
+      constructionSizeM2: Number(crudForm.constructionSizeM2 || 0),
+      suites: Number(crudForm.suites || 0),
       vibeTags: formattedTags,
-      description: crudForm.description,
-      image: crudForm.image,
+      image: crudForm.image || "/images/jungle.png",
       panorama: crudForm.panorama || "/panoramas/default.jpg",
-      type: crudForm.type,
-      segment: crudForm.segment,
+      type: cleanType,
+      segment: cleanSegment as any,
       province: crudForm.province,
       lifestyle: crudForm.lifestyle,
       status: crudForm.status,
-      approxLocation: crudForm.approxLocation,
+      approxLocation: finalApproxLocation,
       elevationM: Number(crudForm.elevationM),
       airportDistKm: Number(crudForm.airportDistKm),
       airportTimeMin: Number(crudForm.airportTimeMin),
@@ -266,13 +330,13 @@ export default function InventoryCRUD({
       medicalDistMin: Number(crudForm.medicalDistMin),
       hasFiberOptic: crudForm.hasFiberOptic,
       hasStarlink: crudForm.hasStarlink,
-      nameEs: crudForm.nameEs,
-      descriptionEs: crudForm.descriptionEs,
       fincaRegistryNum: crudForm.fincaRegistryNum,
       catasterMapNum: crudForm.catasterMapNum,
       amenities: crudForm.amenities,
       gallery: crudForm.gallery || [],
       panoramas: crudForm.panoramas || [],
+      videoUrl: crudForm.videoUrl.trim() || undefined,
+      virtualTourUrl: crudForm.virtualTourUrl.trim() || undefined,
       currency: crudForm.currency,
       transactionType: crudForm.transactionType,
       commissionType: crudForm.commissionType,
@@ -285,10 +349,16 @@ export default function InventoryCRUD({
         : nextRefCode
     };
 
-    if (editingPropertyId) {
-      onUpdateProperty(propertyData);
-    } else {
-      onAddProperty(propertyData);
+    // Wait for the photo upload + cloud publish to finish before clearing the form
+    setIsSaving(true);
+    try {
+      if (editingPropertyId) {
+        await onUpdateProperty(propertyData);
+      } else {
+        await onAddProperty(propertyData);
+      }
+    } finally {
+      setIsSaving(false);
     }
 
     // Reset Form
@@ -316,7 +386,7 @@ export default function InventoryCRUD({
       lotSizeM2: p.lotSizeM2 || 0,
       constructionSizeM2: p.constructionSizeM2 || p.m2 || Math.round(p.sqft * 0.092903),
       suites: p.suites,
-      vibeTags: p.vibeTags.join(", "),
+      vibeTags: (p.vibeTags || []).join(", "),
       description: p.description,
       descriptionEs: p.descriptionEs || p.description,
       nameEs: p.nameEs || p.name,
@@ -355,7 +425,7 @@ export default function InventoryCRUD({
           <Plus size={18} className="text-[#d4af37]" />
           {editingPropertyId ? (lang === "es" ? "Editar Propiedad" : "Edit Property") : (lang === "es" ? "Agregar Nueva Propiedad" : "Add New Property")}
         </h3>
-        <form onSubmit={handleCrudSubmit} className="space-y-4">
+        <form noValidate onSubmit={handleCrudSubmit} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">
@@ -396,21 +466,25 @@ export default function InventoryCRUD({
 
           {formLangTab === "en" ? (
             <div>
-              <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">Name (English)</label>
+              <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">
+                Name (English) <span className="text-[#d4af37]">*</span>
+              </label>
               <input 
                 value={crudForm.name} 
                 onChange={e => setCrudForm({ ...crudForm, name: e.target.value })} 
-                required 
+                placeholder="e.g. Villa Mirador del Mar"
                 className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
               />
             </div>
           ) : (
             <div>
-              <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">Nombre (Español)</label>
+              <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">
+                Nombre (Español) <span className="text-[#d4af37]">*</span>
+              </label>
               <input 
                 value={crudForm.nameEs} 
                 onChange={e => setCrudForm({ ...crudForm, nameEs: e.target.value })} 
-                required 
+                placeholder="ej. Villa Mirador del Mar"
                 className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
               />
             </div>
@@ -438,7 +512,6 @@ export default function InventoryCRUD({
                 type="number"
                 value={crudForm.price || ""} 
                 onChange={e => setCrudForm({ ...crudForm, price: Number(e.target.value) })} 
-                required 
                 className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
               />
               <div className="flex gap-4 items-center mt-2.5">
@@ -472,7 +545,6 @@ export default function InventoryCRUD({
                 type="number"
                 value={crudForm.constructionSizeM2 || ""} 
                 onChange={e => setCrudForm({ ...crudForm, constructionSizeM2: Number(e.target.value) })} 
-                required 
                 className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
               />
               {crudForm.constructionSizeM2 > 0 && (
@@ -490,7 +562,6 @@ export default function InventoryCRUD({
                 type="number"
                 value={crudForm.lotSizeM2 || ""} 
                 onChange={e => setCrudForm({ ...crudForm, lotSizeM2: Number(e.target.value) })} 
-                required 
                 className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
               />
               {crudForm.lotSizeM2 > 0 && (
@@ -507,7 +578,6 @@ export default function InventoryCRUD({
                 type="number"
                 value={crudForm.suites || ""} 
                 onChange={e => setCrudForm({ ...crudForm, suites: Number(e.target.value) })} 
-                required 
                 className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
               />
             </div>
@@ -555,7 +625,6 @@ export default function InventoryCRUD({
                   type="number"
                   value={crudForm.commissionValue || ""} 
                   onChange={e => setCrudForm({ ...crudForm, commissionValue: Number(e.target.value) })} 
-                  required 
                   className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
                 />
               </div>
@@ -796,7 +865,6 @@ export default function InventoryCRUD({
                 <input 
                   value={crudForm.location} 
                   onChange={e => setCrudForm({ ...crudForm, location: e.target.value })} 
-                  required 
                   placeholder="e.g. Nosara"
                   className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
                 />
@@ -807,7 +875,6 @@ export default function InventoryCRUD({
               <input 
                 value={crudForm.approxLocation} 
                 onChange={e => setCrudForm({ ...crudForm, approxLocation: e.target.value })} 
-                required 
                 placeholder="e.g. Playa Guiones, Nosara"
                 className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
               />
@@ -1267,22 +1334,26 @@ export default function InventoryCRUD({
 
           {formLangTab === "en" ? (
             <div>
-              <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">Description (English)</label>
+              <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">
+                Description (English) <span className="text-[#d4af37]">*</span>
+              </label>
               <textarea 
                 value={crudForm.description} 
                 onChange={e => setCrudForm({ ...crudForm, description: e.target.value })} 
-                required 
+                placeholder="Enter property details in English..."
                 rows={3}
                 className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
               />
             </div>
           ) : (
             <div>
-              <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">Descripción (Español)</label>
+              <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">
+                Descripción (Español) <span className="text-[#d4af37]">*</span>
+              </label>
               <textarea 
                 value={crudForm.descriptionEs} 
                 onChange={e => setCrudForm({ ...crudForm, descriptionEs: e.target.value })} 
-                required 
+                placeholder="Ingrese los detalles de la propiedad en español..."
                 rows={3}
                 className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
               />
@@ -1307,8 +1378,9 @@ export default function InventoryCRUD({
               accept="image/*" 
               className="hidden" 
               onChange={e => {
-                const files = e.target.files;
-                if (files && files.length > 0) compressAndUploadMultipleImages(Array.from(files));
+                const files = e.target.files ? Array.from(e.target.files) : [];
+                e.target.value = "";
+                if (files.length > 0) compressAndUploadMultipleImages(files);
               }}
             />
             
@@ -1450,9 +1522,12 @@ export default function InventoryCRUD({
             )}
             <button
               type="submit"
-              className="flex-1 bg-[#d4af37] text-[#02140f] hover:bg-white text-xs py-3 rounded-xl uppercase tracking-widest font-bold cursor-pointer text-center transition shadow-lg hover:shadow-[#d4af37]/20"
+              disabled={isSaving || isUploading}
+              className="flex-1 bg-[#d4af37] text-[#02140f] hover:bg-white text-xs py-3 rounded-xl uppercase tracking-widest font-bold cursor-pointer text-center transition shadow-lg hover:shadow-[#d4af37]/20 disabled:opacity-60 disabled:cursor-wait"
             >
-              {editingPropertyId 
+              {isSaving
+                ? (lang === "es" ? "⏳ Subiendo fotos y publicando..." : "⏳ Uploading photos & publishing...")
+                : editingPropertyId 
                 ? (lang === "es" ? "💾 Guardar & Publicar Cambios" : "Save & Publish Changes") 
                 : (lang === "es" ? "✨ Crear & Publicar Propiedad" : "Create & Publish Property")}
             </button>
@@ -1472,7 +1547,7 @@ export default function InventoryCRUD({
               <div key={p.id} className="p-4 border border-white/5 bg-[#011a14] rounded-2xl flex flex-col gap-3 hover:border-[#d4af37]/30 transition">
                 <div className="flex gap-4 items-center">
                   <div className="relative w-16 h-20 rounded-xl overflow-hidden bg-white/5 border border-white/10 flex-shrink-0">
-                    <img src={p.image} alt={p.name} className="object-cover w-full h-full" />
+                    <img src={getAssetPath(p.image)} alt={p.name} loading="lazy" decoding="async" className="object-cover w-full h-full" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
@@ -1490,6 +1565,21 @@ export default function InventoryCRUD({
                     </div>
                     <p className="text-[10px] text-gray-400 truncate mt-0.5">{p.location}</p>
                     <p className="text-xs text-white mt-1.5 font-bold font-sans">${p.price.toLocaleString()} USD</p>
+
+                    {p.syncPending && (
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-[9px] font-sans">
+                        <span className="px-2 py-0.5 rounded-full border border-amber-500/50 bg-amber-500/10 text-amber-300 uppercase tracking-wider font-semibold">
+                          {lang === "es" ? "⚠ Pendiente: no publicada en la nube" : "⚠ Pending: not published to cloud"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateProperty(p)}
+                          className="px-2 py-0.5 rounded-full border border-[#d4af37]/50 text-[#d4af37] hover:bg-[#d4af37] hover:text-[#02100b] uppercase tracking-wider font-semibold transition cursor-pointer"
+                        >
+                          {lang === "es" ? "Reintentar publicar" : "Retry publish"}
+                        </button>
+                      </div>
+                    )}
                     
                     {/* Status Toggle Row */}
                     <div className="flex flex-wrap gap-1 mt-2 border-t border-white/5 pt-2">
@@ -1525,7 +1615,12 @@ export default function InventoryCRUD({
                     </button>
                     {currentUser?.role === "Administrador" && (
                       <button 
-                        onClick={() => onDeleteProperty(p.id)}
+                        onClick={() => {
+                          const label = p.nameEs || p.name;
+                          if (confirm(lang === "es" ? `¿Eliminar "${label}" del catálogo? Esta acción no se puede deshacer.` : `Delete "${p.name}" from the catalog? This cannot be undone.`)) {
+                            onDeleteProperty(p.id);
+                          }
+                        }}
                         className="p-2 rounded-lg border border-white/10 hover:border-rose-500 hover:bg-rose-500/10 text-gray-400 hover:text-rose-500 transition cursor-pointer"
                         title="Delete"
                       >

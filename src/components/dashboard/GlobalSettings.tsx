@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type FormEvent, useRef } from "react";
+import { useState, type FormEvent, useRef, useEffect } from "react";
 import { Plus, Trash2, Image as ImageIcon, UploadCloud } from "lucide-react";
 import { GlobalSiteSettings } from "@/constants/properties";
+import { getAssetPath } from "@/utils/paths";
+import { getPersistentItem, setPersistentItem } from "@/utils/storage";
 
 interface GlobalSettingsProps {
   siteSettings: GlobalSiteSettings;
@@ -42,29 +44,45 @@ export default function GlobalSettings({
     }
   };
 
-  const processFiles = (files: File[]) => {
+  const processFiles = async (files: File[]) => {
     const validFiles = files.filter(f => f.type.startsWith("image/"));
-    const newImages: string[] = [];
-    
-    let processed = 0;
     if (validFiles.length === 0) return;
 
-    validFiles.forEach(file => {
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        if (ev.target?.result) {
-          newImages.push(ev.target.result as string);
-        }
-        processed++;
-        if (processed === validFiles.length) {
-          onUpdateSiteSettings({
-            ...siteSettings,
-            rotatingBackgrounds: [...siteSettings.rotatingBackgrounds, ...newImages]
+    const newImages: string[] = [];
+    for (const file of validFiles) {
+      try {
+        const objectUrl = URL.createObjectURL(file);
+        try {
+          const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = reject;
+            el.src = objectUrl;
           });
+          const maxW = 1920;
+          const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.naturalWidth * scale);
+          canvas.height = Math.round(img.naturalHeight * scale);
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            newImages.push(canvas.toDataURL("image/jpeg", 0.8));
+          }
+        } finally {
+          URL.revokeObjectURL(objectUrl);
         }
-      };
-      reader.readAsDataURL(file);
-    });
+      } catch (err) {
+        console.warn("Could not process background image:", err);
+      }
+    }
+
+    if (newImages.length > 0) {
+      onUpdateSiteSettings({
+        ...siteSettings,
+        rotatingBackgrounds: [...siteSettings.rotatingBackgrounds, ...newImages]
+      });
+    }
   };
 
   const handleRemoveImage = (index: number) => {
@@ -116,7 +134,7 @@ export default function GlobalSettings({
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
           {siteSettings.rotatingBackgrounds.map((img, i) => (
             <div key={i} className="relative group rounded-xl overflow-hidden aspect-video border border-white/10">
-              <img src={img} alt={`Background ${i}`} className="w-full h-full object-cover" />
+              <img src={getAssetPath(img)} alt={`Background ${i}`} loading="lazy" decoding="async" className="w-full h-full object-cover" />
               <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                 <button 
                   onClick={() => handleRemoveImage(i)}
@@ -162,10 +180,22 @@ function FirebaseConfigForm({ lang }: { lang: "en" | "es" }) {
   const [storageBucket, setStorageBucket] = useState("");
   const [isSaved, setIsSaved] = useState(false);
 
-  const handleSave = (e: FormEvent) => {
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      getPersistentItem<any>("imagine_firebase_config", null).then(config => {
+        if (config) {
+          if (config.apiKey) setApiKey(config.apiKey);
+          if (config.projectId) setProjectId(config.projectId);
+          if (config.storageBucket) setStorageBucket(config.storageBucket);
+        }
+      });
+    }
+  }, []);
+
+  const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     const config = { apiKey, projectId, storageBucket, authDomain: `${projectId}.firebaseapp.com`, messagingSenderId: "", appId: "" };
-    localStorage.setItem("imagine_firebase_config", JSON.stringify(config));
+    await setPersistentItem("imagine_firebase_config", config);
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 3000);
   };

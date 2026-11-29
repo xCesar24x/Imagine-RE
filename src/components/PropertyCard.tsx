@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { motion, useMotionValue, useMotionTemplate } from "framer-motion";
 import { Property } from "@/constants/properties";
 import { BedDouble, Expand, Heart, MapPin } from "lucide-react";
@@ -40,7 +40,7 @@ const statusTranslations = {
   }
 };
 
-export default function PropertyCard({ 
+function PropertyCard({ 
   property, 
   onClick, 
   wishlisted = false, 
@@ -134,6 +134,8 @@ export default function PropertyCard({
         <motion.img
           src={getAssetPath(property.image)}
           alt={property.name}
+          loading="lazy"
+          decoding="async"
           className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/35 to-transparent" />
@@ -153,16 +155,16 @@ export default function PropertyCard({
         {/* Status Badges & Vibe Tags */}
         <div className="absolute top-4 left-4 flex flex-col gap-2 items-start z-10 max-w-[70%]">
           <span
-            className={`px-3 py-1.5 text-[9px] font-sans tracking-widest uppercase border rounded-full shadow-md ${statusStyles[property.status]}`}
+            className={`px-3 py-1.5 text-[9px] font-sans tracking-widest uppercase border rounded-full shadow-md ${statusStyles[property.status] || statusStyles.Disponible}`}
           >
-            {statusTranslations[lang][property.status]}
+            {statusTranslations[lang][property.status] || property.status}
           </span>
           {property.refCode && (
             <span className="px-2.5 py-1 text-[9px] font-sans tracking-widest uppercase bg-black/65 backdrop-blur-md border border-[#d4af37]/45 rounded-full text-[#d4af37] font-semibold shadow-md">
               {property.refCode}
             </span>
           )}
-          {property.vibeTags.slice(0, 1).map((tag, i) => (
+          {(property.vibeTags || []).slice(0, 1).map((tag, i) => (
             <span
               key={i}
               className="px-2.5 py-1 text-[9px] font-sans tracking-widest uppercase bg-black/55 backdrop-blur-md border border-white/10 rounded-full text-pearl/90 shadow-md"
@@ -214,3 +216,5 @@ export default function PropertyCard({
     </motion.div>
   );
 }
+
+export default memo(PropertyCard);
