@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { TRANSLATIONS } from "@/constants/translations";
 import { getAssetPath } from "@/utils/paths";
+import { getYouTubeEmbedUrl } from "@/utils/youtube";
 import AdminDashboard from "@/components/AdminDashboard";
 import { formatCognitivePrice, formatDualPrice } from "@/utils/price";
 
@@ -2801,40 +2802,46 @@ export default function Home() {
               )}
 
               {modalTab === "video" && (
-                <div className="w-full h-full bg-black flex flex-col items-center justify-center relative">
-                  {/* Mock Premium Embedded Drone Video Player */}
-                  <div className="absolute inset-0">
-                    {selectedProperty.videoUrl ? (
-                      <iframe 
-                        src={selectedProperty.videoUrl.includes("watch?v=") ? selectedProperty.videoUrl.replace("watch?v=", "embed/") : selectedProperty.videoUrl}
-                        className="w-full h-full object-cover"
-                        allow="autoplay; encrypted-media; fullscreen"
-                        allowFullScreen
-                      />
-                    ) : (
-                      <video
-                        autoPlay
-                        loop
-                        muted
-                        playsInline
-                        className="w-full h-full object-cover opacity-60"
-                        poster={getAssetPath(selectedProperty.image)}
-                      >
-                        <source src="https://assets.mixkit.co/videos/preview/mixkit-forest-stream-running-under-the-trees-4987-large.mp4" type="video/mp4" />
-                      </video>
-                    )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent" />
-                  </div>
-                  
-                  <div className="relative z-10 text-center space-y-4 max-w-md px-6">
-                    <div className="mx-auto w-14 h-14 rounded-full border border-white/20 bg-black/60 flex items-center justify-center text-sunset shadow-lg hover:scale-105 transition cursor-pointer">
-                      <Play size={20} className="fill-sunset ml-1" />
-                    </div>
-                    <h4 className="font-serif text-base text-pearl">{t.modal.videoTitle}</h4>
-                    <span className="text-[10px] uppercase tracking-widest text-gray-400 font-sans block bg-white/5 py-1 px-3 rounded-full border border-white/10 inline-block">
-                      Cinematic 4K Drone Tour (Preview)
-                    </span>
-                  </div>
+                <div className="w-full h-full bg-[#010a08] flex flex-col items-center justify-center relative pt-16 lg:pt-20 pb-4 px-4">
+                  {selectedProperty.videoUrl ? (() => {
+                    const embedSrc = getYouTubeEmbedUrl(selectedProperty.videoUrl) || selectedProperty.videoUrl;
+                    return (
+                      <div className="w-full h-full max-w-5xl max-h-full flex items-center justify-center">
+                        <div className="w-full aspect-video max-h-full rounded-2xl overflow-hidden border border-white/10 shadow-2xl bg-black">
+                          <iframe
+                            src={embedSrc}
+                            title={`${selectedProperty.name} - Video`}
+                            className="w-full h-full border-0"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                            referrerPolicy="strict-origin-when-cross-origin"
+                            allowFullScreen
+                          />
+                        </div>
+                      </div>
+                    );
+                  })() : (
+                    <>
+                      <div className="absolute inset-0">
+                        <img
+                          src={getAssetPath(selectedProperty.image)}
+                          alt={selectedProperty.name}
+                          className="w-full h-full object-cover opacity-25 blur-sm"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-black/40" />
+                      </div>
+                      <div className="relative z-10 text-center space-y-3 max-w-md px-6">
+                        <div className="mx-auto w-14 h-14 rounded-full border border-white/15 bg-black/60 flex items-center justify-center text-sunset/70 shadow-lg">
+                          <Play size={20} className="ml-0.5" />
+                        </div>
+                        <h4 className="font-serif text-base text-pearl">
+                          {lang === "es" ? "Video próximamente disponible" : "Property Video Coming Soon"}
+                        </h4>
+                        <span className="text-[10px] uppercase tracking-widest text-gray-400 font-sans bg-white/5 py-1 px-3 rounded-full border border-white/10 inline-block">
+                          {lang === "es" ? "Esta propiedad aún no tiene video cargado" : "No video has been added to this listing yet"}
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
               
@@ -2872,13 +2879,14 @@ export default function Home() {
                 </button>
                 <button
                   onClick={() => setModalTab("video")}
-                  className={`px-3 py-1.5 rounded-full border text-[9px] font-sans tracking-widest uppercase transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-full border text-[9px] font-sans tracking-widest uppercase transition cursor-pointer inline-flex items-center gap-1.5 ${
                     modalTab === "video"
                       ? "bg-sunset border-sunset text-jungle font-bold"
                       : "bg-black/60 border-white/15 text-pearl hover:bg-black/80"
                   }`}
                 >
-                  {lang === "es" ? "Video Drone" : "Drone Video"}
+                  <Play size={10} className="fill-current" />
+                  <span>{lang === "es" ? "Video" : "Video"}</span>
                 </button>
               </div>
 

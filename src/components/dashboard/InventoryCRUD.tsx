@@ -5,6 +5,7 @@ import { Plus, Trash2, Edit2, ChevronDown, ChevronUp, Download, Check, RefreshCw
 import { motion, AnimatePresence } from "framer-motion";
 import { Property, PROVINCE_REGIONS, PropertyType, Region, PropertyPanorama } from "@/constants/properties";
 import { getAssetPath } from "@/utils/paths";
+import { extractYouTubeId, getYouTubeThumbnailUrl } from "@/utils/youtube";
 
 interface Collaborator {
   id: string;
@@ -907,18 +908,46 @@ export default function InventoryCRUD({
             </div>
           </div>
 
-          {/* Media Links (Drone / 360) */}
+          {/* Media Links (YouTube Video / 360) */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">
-                Drone Video URL
+              <label className="block text-[9px] uppercase tracking-wider text-[#d4af37] mb-1.5 font-semibold">
+                {lang === "es" ? "Video de YouTube (Link / URL)" : "YouTube Video Link (URL)"}
               </label>
               <input 
                 value={crudForm.videoUrl || ""} 
                 onChange={e => setCrudForm({ ...crudForm, videoUrl: e.target.value })} 
-                placeholder="e.g. https://youtube.com/watch?..."
+                placeholder="https://youtu.be/... o https://youtube.com/watch?v=..."
                 className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
               />
+              {crudForm.videoUrl?.trim() && (() => {
+                const ytId = extractYouTubeId(crudForm.videoUrl);
+                const thumb = getYouTubeThumbnailUrl(crudForm.videoUrl);
+                if (ytId && thumb) {
+                  return (
+                    <div className="mt-2 flex items-center gap-3 p-2 rounded-xl bg-emerald-950/30 border border-emerald-500/30">
+                      <img
+                        src={thumb}
+                        alt="YouTube Preview"
+                        className="w-20 h-12 rounded-lg object-cover border border-white/10 shrink-0"
+                      />
+                      <div className="min-w-0 text-[10px]">
+                        <div className="text-emerald-400 font-semibold">
+                          {lang === "es" ? "✓ Video de YouTube listo para reproducir en la web" : "✓ YouTube video ready to play inline"}
+                        </div>
+                        <div className="text-gray-400 font-mono truncate">ID: {ytId}</div>
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <p className="mt-1.5 text-[10px] text-amber-300/90">
+                    {lang === "es"
+                      ? "Pega un enlace válido de YouTube (ej. youtu.be/... o youtube.com/watch?v=...) para mostrar el reproductor integrado."
+                      : "Paste a valid YouTube link (e.g. youtu.be/... or youtube.com/watch?v=...) to display the embedded player."}
+                  </p>
+                );
+              })()}
             </div>
             <div>
               <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">
