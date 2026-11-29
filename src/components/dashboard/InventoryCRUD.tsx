@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Property, PROVINCE_REGIONS, PropertyType, Region, PropertyPanorama } from "@/constants/properties";
 import { getAssetPath } from "@/utils/paths";
 import { extractYouTubeId, getYouTubeThumbnailUrl } from "@/utils/youtube";
+import { resolvePropertyMedia, propertyHasFsMedia } from "@/utils/firebase";
 
 interface Collaborator {
   id: string;
@@ -375,7 +376,8 @@ export default function InventoryCRUD({
     });
   };
 
-  const handleEditClick = (p: Property) => {
+  const handleEditClick = async (rawProp: Property) => {
+    const p = propertyHasFsMedia(rawProp) ? await resolvePropertyMedia(rawProp) : rawProp;
     setEditingPropertyId(p.id);
     setCrudForm({
       name: p.name,

@@ -6,7 +6,7 @@ import { memo, useState, useMemo, useEffect, useRef, type FormEvent } from "reac
 import { motion, AnimatePresence, useMotionValue, useTransform, useSpring, useMotionTemplate } from "framer-motion";
 import { PROPERTIES, Property, PROVINCE_REGIONS, PropertyType, DEFAULT_PROPERTY_TYPES, Region, DEFAULT_REGIONS, PMProperty, DEMO_PM_PROPERTIES, GlobalSiteSettings, DEFAULT_SITE_SETTINGS } from "@/constants/properties";
 import { getPersistentItem, setPersistentItem } from "@/utils/storage";
-import { getPropertiesFromFirebase, savePropertyToFirebase, deletePropertyFromFirebase } from "@/utils/firebase";
+import { getPropertiesFromFirebase, savePropertyToFirebase, deletePropertyFromFirebase, resolvePropertyMedia, isFsMediaRef, propertyHasFsMedia } from "@/utils/firebase";
 import PropertyCard from "@/components/PropertyCard";
 import Three360Viewer from "@/components/Three360Viewer";
 import AirbnbCalculator from "@/components/AirbnbCalculator";
@@ -372,13 +372,12 @@ export default function Home() {
     try {
       const result = await savePropertyToFirebase(stamped);
       if (result.ok) {
-        // Swap heavy base64 images for Storage URLs locally too (keeps the app light)
+        // Swap heavy base64 images for cloud URLs / lightweight references locally too (keeps the app light)
         await replaceProperty({ ...result.data, syncPending: false });
-        alert(
-          lang === "es"
-            ? (isNew ? "✓ Propiedad publicada en la nube. Ya es visible para los clientes." : "✓ Cambios publicados en la nube.")
-            : (isNew ? "✓ Property published to the cloud. It is now visible to clients." : "✓ Changes published to the cloud.")
-        );
+        const baseMsg = lang === "es"
+          ? (isNew ? "✓ Propiedad publicada en la nube. Ya es visible para los clientes." : "✓ Cambios publicados en la nube.")
+          : (isNew ? "✓ Property published to the cloud. It is now visible to clients." : "✓ Changes published to the cloud.");
+        alert(result.note ? `${baseMsg}\n\nℹ️ ${result.note}` : baseMsg);
       } else {
         alert(cloudFailureText(result.reason, result.message));
       }
@@ -536,12 +535,20 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (selectedProperty) {
-      setCurrentImageIndex(0);
-      setActivePanoramaIndex(0);
-      setModalTab("gallery");
-    }
-  }, [selectedProperty]);
+    if (!selectedProperty) return;
+    setCurrentImageIndex(0);
+    setActivePanoramaIndex(0);
+    setModalTab("gallery");
+
+    if (!propertyHasFsMedia(selectedProperty)) return;
+    let active = true;
+    resolvePropertyMedia(selectedProperty).then(hydrated => {
+      if (active) {
+        setSelectedProperty(prev => (prev && prev.id === hydrated.id ? hydrated : prev));
+      }
+    });
+    return () => { active = false; };
+  }, [selectedProperty?.id]);
 
   // Wishlist State
   const [wishlistedIds, setWishlistedIds] = useState<string[]>([]);
@@ -621,7 +628,12 @@ export default function Home() {
 
   const galleryImages = useMemo(() => {
     if (selectedProperty?.gallery && selectedProperty.gallery.length > 0) {
-      return selectedProperty.gallery;
+      const ready = selectedProperty.gallery.filter(img => img && !isFsMediaRef(img));
+      if (ready.length > 0) return ready;
+      // While Firestore media subcollection is loading (~150ms), show the cover immediately
+      if (selectedProperty.image && !isFsMediaRef(selectedProperty.image)) {
+        return [selectedProperty.image];
+      }
     }
     // Fallback images to guarantee a high-res gallery on every property
     return selectedProperty 
@@ -635,9 +647,10 @@ export default function Home() {
 
   const panoramaImages = useMemo(() => {
     if (selectedProperty?.panoramas && selectedProperty.panoramas.length > 0) {
-      return selectedProperty.panoramas;
+      const ready = selectedProperty.panoramas.filter(p => p?.url && !isFsMediaRef(p.url));
+      if (ready.length > 0) return ready;
     }
-    return selectedProperty?.panorama 
+    return selectedProperty?.panorama && !isFsMediaRef(selectedProperty.panorama)
       ? [{ url: selectedProperty.panorama, title: "Principal" }] 
       : [];
   }, [selectedProperty]);
