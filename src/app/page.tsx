@@ -985,9 +985,14 @@ export default function Home() {
     },
   ];
 
+  // Set to true once the catalog grows and you want to re-enable segment & advanced filters
+  const SHOW_CATALOG_FILTERS = false;
+
   // Filter properties
   const filteredProperties = useMemo(() => {
-    return properties.filter(p => {
+    const list = !SHOW_CATALOG_FILTERS
+      ? [...properties]
+      : properties.filter(p => {
       // Segment Filter
       if (Array.isArray(p.segment)) {
         if (!p.segment.includes(activeSegment)) return false;
@@ -1041,7 +1046,13 @@ export default function Home() {
 
       return true;
     });
-  }, [activeSegment, priceFilter, sizeFilter, provinceFilter, locationFilter, typeFilter, lifestyleFilter, transactionTypeFilter, selectedAmenityGroups, AMENITY_GROUPS, properties]);
+
+    // Always place available/featured properties ahead of sold ones
+    return list.sort((a, b) => {
+      const rank = (s?: string) => (s === "Vendida" ? 1 : 0);
+      return rank(a.status) - rank(b.status);
+    });
+  }, [SHOW_CATALOG_FILTERS, activeSegment, priceFilter, sizeFilter, provinceFilter, locationFilter, typeFilter, lifestyleFilter, transactionTypeFilter, selectedAmenityGroups, AMENITY_GROUPS, properties]);
 
   const toggleAmenityGroup = (groupKey: string) => {
     setSelectedAmenityGroups(prev =>
@@ -1362,8 +1373,34 @@ export default function Home() {
           </section>
 
           {/* The Property Engine (Catalog) */}
-          <section id="collection" className={`py-24 px-6 md:px-12 transition-colors duration-500 scroll-mt-24 ${catalogTheme.bg}`}>
+          <section id="collection" className={`py-24 px-6 md:px-12 transition-colors duration-500 scroll-mt-24 ${SHOW_CATALOG_FILTERS ? catalogTheme.bg : "bg-[#020f0a]/40"}`}>
             
+            {!SHOW_CATALOG_FILTERS && (
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-80px" }}
+                transition={{ duration: 0.6, ease: "easeOut" }}
+                className="mb-12 flex flex-col md:flex-row justify-between items-start md:items-end gap-4 max-w-[1600px] mx-auto pb-6 border-b border-white/10"
+              >
+                <div>
+                  <div className="text-xs font-sans uppercase tracking-[0.3em] mb-2 font-semibold text-sunset">
+                    {lang === "es" ? "Portafolio Exclusivo" : "Exclusive Portfolio"}
+                  </div>
+                  <h2 className="text-3xl md:text-5xl font-serif text-pearl drop-shadow-[0_4px_12px_rgba(0,0,0,0.9)]">
+                    {lang === "es" ? "Nuestras Propiedades" : "Featured Properties"}
+                  </h2>
+                </div>
+                <p className="font-sans text-gray-300/80 max-w-md text-xs md:text-sm leading-relaxed">
+                  {lang === "es"
+                    ? "Explora nuestra selección curada de propiedades en Costa Rica con galería HD, recorridos 360° y video."
+                    : "Explore our curated selection of Costa Rica properties with HD galleries, 360° tours, and video."}
+                </p>
+              </motion.div>
+            )}
+
+            {SHOW_CATALOG_FILTERS && (
+              <>
             {/* Category Selector Directive Header */}
             <motion.div 
               initial={{ opacity: 0, x: -60 }}
@@ -1736,44 +1773,16 @@ export default function Home() {
                 </AnimatePresence>
               </div>
             </div>
-
-            {/* VIP Discovery Tour Interstitial Banner (Neuromarketing Agent) */}
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.5, duration: 0.8 }}
-              className="mb-12 relative overflow-hidden rounded-3xl border border-sunset/30 bg-gradient-to-r from-[#01140f] to-[#022b1f] p-8 md:p-12 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-8 group cursor-pointer"
-              onClick={() => {
-                setActiveTab("tours");
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-            >
-              <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1499793983690-e29da59ef1c2?auto=format&fit=crop&w=1600&q=80')] bg-cover bg-center opacity-10 group-hover:opacity-20 transition-opacity duration-700 blur-sm"></div>
-              <div className="relative z-10 max-w-2xl">
-                <div className="text-[10px] uppercase tracking-[0.3em] text-sunset font-bold mb-3 flex items-center gap-2">
-                  <Sparkles size={14} /> {lang === "es" ? "Reserva tu expedición" : "Reserve your expedition"}
-                </div>
-                <h3 className="text-2xl md:text-4xl font-serif text-white mb-4">
-                  {t.discoveryTours.title}
-                </h3>
-                <p className="text-sm md:text-base text-gray-300 font-sans leading-relaxed">
-                  {t.discoveryTours.description}
-                </p>
-              </div>
-              <div className="relative z-10 flex-shrink-0">
-                <button className="h-14 px-8 rounded-full bg-sunset text-jungle font-sans font-bold uppercase tracking-widest hover:scale-105 transition-transform flex items-center gap-3 shadow-[0_10px_30px_rgba(212,175,55,0.4)]">
-                  {t.discoveryTours.bookNow} <ArrowRight size={18} />
-                </button>
-              </div>
-            </motion.div>
+              </>
+            )}
 
             {/* Property Grid layout */}
             <motion.div 
-              initial={{ opacity: 0, x: 60 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, margin: "-100px" }}
-              transition={{ duration: 0.8, delay: 0.4, ease: "easeOut" }}
-              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-80px" }}
+              transition={{ duration: 0.6, ease: "easeOut" }}
+              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-[1600px] mx-auto"
             >
               <AnimatePresence>
                 {filteredProperties.map((property) => (
@@ -1805,46 +1814,83 @@ export default function Home() {
                   </div>
                   <div className="space-y-2">
                     <h4 className="text-lg md:text-2xl font-serif text-pearl font-bold">
-                      {lang === "es" ? "No se encontraron propiedades en esta búsqueda" : "No properties found for this search"}
+                      {SHOW_CATALOG_FILTERS
+                        ? (lang === "es" ? "No se encontraron propiedades en esta búsqueda" : "No properties found for this search")
+                        : (lang === "es" ? "Próximamente nuevas propiedades" : "New properties coming soon")}
                     </h4>
-                    <p className="text-xs md:text-sm font-sans text-gray-300/90 leading-relaxed max-w-lg mx-auto">
-                      {lang === "es"
-                        ? "Por favor selecciona una de las 3 categorías principales arriba (Colección Signature, Residencial o Comercial) o limpia tus filtros actuales para desplegar el catálogo completo."
-                        : "Please select one of the 3 main categories above (Signature Collection, Residential, or Commercial) or clear your active filters to display the complete catalog."
-                      }
-                    </p>
+                    {SHOW_CATALOG_FILTERS && (
+                      <p className="text-xs md:text-sm font-sans text-gray-300/90 leading-relaxed max-w-lg mx-auto">
+                        {lang === "es"
+                          ? "Por favor selecciona una de las 3 categorías principales arriba (Colección Signature, Residencial o Comercial) o limpia tus filtros actuales para desplegar el catálogo completo."
+                          : "Please select one of the 3 main categories above (Signature Collection, Residential, or Commercial) or clear your active filters to display the complete catalog."
+                        }
+                      </p>
+                    )}
                   </div>
-                  <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        document.getElementById("categories-header")?.scrollIntoView({ behavior: "smooth" });
-                      }}
-                      className="bg-sunset text-jungle hover:bg-white text-xs font-bold font-mono uppercase tracking-widest px-6 py-3.5 rounded-xl transition-all duration-200 shadow-lg hover:shadow-sunset/20 cursor-pointer flex items-center gap-2"
-                    >
-                      <ArrowRight size={14} className="-rotate-90" />
-                      {lang === "es" ? "Seleccionar Categoría Arriba" : "Select Category Above"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPriceFilter("all");
-                        setSizeFilter("all");
-                        setProvinceFilter("all");
-                        setLocationFilter("all");
-                        setTypeFilter("all");
-                        setLifestyleFilter("all");
-                        setTransactionTypeFilter("all");
-                        setSelectedAmenityGroups([]);
-                      }}
-                      className="bg-white/10 hover:bg-white/20 border border-white/20 text-pearl text-xs font-mono uppercase tracking-widest px-5 py-3.5 rounded-xl transition duration-200 cursor-pointer flex items-center gap-2"
-                    >
-                      <RefreshCw size={14} />
-                      {lang === "es" ? "Limpiar Filtros" : "Reset Filters"}
-                    </button>
-                  </div>
+                  {SHOW_CATALOG_FILTERS && (
+                    <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          document.getElementById("categories-header")?.scrollIntoView({ behavior: "smooth" });
+                        }}
+                        className="bg-sunset text-jungle hover:bg-white text-xs font-bold font-mono uppercase tracking-widest px-6 py-3.5 rounded-xl transition-all duration-200 shadow-lg hover:shadow-sunset/20 cursor-pointer flex items-center gap-2"
+                      >
+                        <ArrowRight size={14} className="-rotate-90" />
+                        {lang === "es" ? "Seleccionar Categoría Arriba" : "Select Category Above"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPriceFilter("all");
+                          setSizeFilter("all");
+                          setProvinceFilter("all");
+                          setLocationFilter("all");
+                          setTypeFilter("all");
+                          setLifestyleFilter("all");
+                          setTransactionTypeFilter("all");
+                          setSelectedAmenityGroups([]);
+                        }}
+                        className="bg-white/10 hover:bg-white/20 border border-white/20 text-pearl text-xs font-mono uppercase tracking-widest px-5 py-3.5 rounded-xl transition duration-200 cursor-pointer flex items-center gap-2"
+                      >
+                        <RefreshCw size={14} />
+                        {lang === "es" ? "Limpiar Filtros" : "Reset Filters"}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
+            </motion.div>
+
+            {/* VIP Discovery Tour Interstitial Banner (Neuromarketing Agent) */}
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-80px" }}
+              transition={{ duration: 0.6 }}
+              className="mt-16 max-w-[1600px] mx-auto relative overflow-hidden rounded-3xl border border-sunset/30 bg-gradient-to-r from-[#01140f] to-[#022b1f] p-8 md:p-12 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-8 group cursor-pointer"
+              onClick={() => {
+                setActiveTab("tours");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            >
+              <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1499793983690-e29da59ef1c2?auto=format&fit=crop&w=1600&q=80')] bg-cover bg-center opacity-10 group-hover:opacity-20 transition-opacity duration-700 blur-sm"></div>
+              <div className="relative z-10 max-w-2xl">
+                <div className="text-[10px] uppercase tracking-[0.3em] text-sunset font-bold mb-3 flex items-center gap-2">
+                  <Sparkles size={14} /> {lang === "es" ? "Reserva tu expedición" : "Reserve your expedition"}
+                </div>
+                <h3 className="text-2xl md:text-4xl font-serif text-white mb-4">
+                  {t.discoveryTours.title}
+                </h3>
+                <p className="text-sm md:text-base text-gray-300 font-sans leading-relaxed">
+                  {t.discoveryTours.description}
+                </p>
+              </div>
+              <div className="relative z-10 flex-shrink-0">
+                <button className="h-14 px-8 rounded-full bg-sunset text-jungle font-sans font-bold uppercase tracking-widest hover:scale-105 transition-transform flex items-center gap-3 shadow-[0_10px_30px_rgba(212,175,55,0.4)]">
+                  {t.discoveryTours.bookNow} <ArrowRight size={18} />
+                </button>
+              </div>
             </motion.div>
           </section>
         </>
