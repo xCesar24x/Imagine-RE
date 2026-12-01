@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, type FormEvent } from "react";
-import { X, Shield, AlertTriangle, Edit2, Users, Sparkles, FileText, BarChart2 } from "lucide-react";
+import { X, Shield, AlertTriangle, Edit2, Users, Sparkles, FileText, BarChart2, Eye, EyeOff } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Property, Lead, PropertyType, Region } from "@/constants/properties";
 
@@ -71,6 +71,7 @@ export default function AdminDashboard({
   const [currentUser, setCurrentUser] = useState<Collaborator | null>(null);
   const [loginUsername, setLoginUsername] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState("");
 
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
@@ -250,20 +251,22 @@ export default function AdminDashboard({
       ];
     }
 
-    const localMatch = colsList.find(c => c.username === loginUsername && c.password === loginPassword);
+    const normalizedUser = loginUsername.trim().toLowerCase();
+    const localMatch = colsList.find(c => c.username.toLowerCase() === normalizedUser && c.password === loginPassword);
 
     // Firebase Auth sign-in is REQUIRED to publish to the cloud (Firestore/Storage rules
     // reject anonymous writes). Firebase passwords must be at least 6 characters.
     let cloudEmail: string | null = null;
     let cloudError = "";
+    const emailToUse = normalizedUser.includes("@")
+      ? normalizedUser
+      : normalizedUser === "admin" ? "admin@imaginere.com" : normalizedUser;
+
     try {
       const { initFirebase } = await import("@/utils/firebase");
       const { signInWithEmailAndPassword } = await import("firebase/auth");
       const fb = await initFirebase();
       if (fb && fb.auth) {
-        const emailToUse = loginUsername.includes("@")
-          ? loginUsername
-          : loginUsername === "admin" ? "admin@imaginere.com" : loginUsername;
         const cred = await signInWithEmailAndPassword(fb.auth, emailToUse, loginPassword);
         cloudEmail = cred.user.email || emailToUse;
       }
@@ -274,7 +277,7 @@ export default function AdminDashboard({
 
     // Accept either a local collaborator OR a valid Firebase account.
     const match: Collaborator | null = localMatch || (cloudEmail
-      ? { id: "fb-admin", name: cloudEmail, username: loginUsername, password: "", role: "Administrador" }
+      ? { id: "fb-admin", name: cloudEmail, username: normalizedUser, password: "", role: "Administrador" }
       : null);
 
     setIsLoggingIn(false);
@@ -284,7 +287,12 @@ export default function AdminDashboard({
       setCloudStatus(cloudEmail ? { state: "connected", email: cloudEmail } : { state: "disconnected", error: cloudError });
       sessionStorage.setItem("imagine_admin_username", match.username);
     } else {
-      setLoginError(lang === "es" ? "Usuario o contraseña incorrectos." : "Invalid username or password.");
+      const detail = cloudError ? ` (${cloudError} — ${emailToUse})` : "";
+      setLoginError(
+        lang === "es"
+          ? `Usuario o contraseña incorrectos${detail}. Verifica el correo y contraseña creados en Firebase Console → Authentication.`
+          : `Invalid username or password${detail}. Verify the email and password created in Firebase Console → Authentication.`
+      );
     }
   };
 
@@ -347,26 +355,40 @@ export default function AdminDashboard({
 
           <form onSubmit={handleLoginSubmit} className="space-y-5">
             <div>
-              <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">{lang === "es" ? "Usuario" : "Username"}</label>
+              <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">
+                {lang === "es" ? "Usuario o Correo Firebase" : "Username or Firebase Email"}
+              </label>
               <input
                 type="text"
                 required
+                autoComplete="username"
                 value={loginUsername}
                 onChange={e => setLoginUsername(e.target.value)}
                 className="w-full bg-[#01140f] border border-white/15 text-pearl text-xs px-3.5 py-3 rounded-xl outline-none focus:border-[#d4af37] transition font-sans"
-                placeholder={lang === "es" ? "ej. admin" : "e.g. admin"}
+                placeholder={lang === "es" ? "admin o admin@imaginere.com" : "admin or admin@imaginere.com"}
               />
             </div>
             <div>
               <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">{lang === "es" ? "Contraseña" : "Password"}</label>
-              <input
-                type="password"
-                required
-                value={loginPassword}
-                onChange={e => setLoginPassword(e.target.value)}
-                className="w-full bg-[#01140f] border border-white/15 text-pearl text-xs px-3.5 py-3 rounded-xl outline-none focus:border-[#d4af37] transition font-sans"
-                placeholder="••••••••"
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  autoComplete="current-password"
+                  value={loginPassword}
+                  onChange={e => setLoginPassword(e.target.value)}
+                  className="w-full bg-[#01140f] border border-white/15 text-pearl text-xs pl-3.5 pr-10 py-3 rounded-xl outline-none focus:border-[#d4af37] transition font-sans"
+                  placeholder="••••••••"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(prev => !prev)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-pearl cursor-pointer"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
             </div>
 
             <div className="flex gap-3 pt-4">
