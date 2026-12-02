@@ -802,30 +802,30 @@ export default function Home() {
     let message = "";
     if (activeFunnelType === "discovery_tour") {
       message = lang === "es"
-        ? `Hola Bryan, soy ${clientName}. Me interesa reservar un Discovery Tour para visitar: ${wishlistNames}. Fechas propuestas: ${tourDates}. Personas: ${tourPeople}. ¿Hospedaje?: ${tourLodging ? 'Sí (' + (tourLodgingPref || 'Sin preferencia') + ')' : 'No'}. Mi contacto es: ${clientEmail} / ${clientPhone}. ¡Gracias!`
-        : `Hi Bryan, I'm ${clientName}. I'd like to book a Discovery Tour to visit: ${wishlistNames}. Proposed dates: ${tourDates}. Guests: ${tourPeople}. Lodging?: ${tourLodging ? 'Yes (' + (tourLodgingPref || 'No pref') + ')' : 'No'}. Contact: ${clientEmail} / ${clientPhone}. Thank you!`;
+        ? `Hola Bryan y Dayana, soy ${clientName}. Me interesa reservar un Discovery Tour para visitar: ${wishlistNames}. Fechas propuestas: ${tourDates}. Personas: ${tourPeople}. ¿Hospedaje?: ${tourLodging ? 'Sí (' + (tourLodgingPref || 'Sin preferencia') + ')' : 'No'}. Mi contacto es: ${clientEmail} / ${clientPhone}. ¡Gracias!`
+        : `Hi Bryan & Dayana, I'm ${clientName}. I'd like to book a Discovery Tour to visit: ${wishlistNames}. Proposed dates: ${tourDates}. Guests: ${tourPeople}. Lodging?: ${tourLodging ? 'Yes (' + (tourLodgingPref || 'No pref') + ')' : 'No'}. Contact: ${clientEmail} / ${clientPhone}. Thank you!`;
     } else if (activeFunnelType === "schedule") {
       message = lang === "es"
-        ? `Hola Bryan, soy ${clientName}. Me gustaría agendar una visita o llamada para la propiedad: ${wishlistNames}. Fecha sugerida: ${preferredDate}. Rango de hora: ${preferredTime}. Medio de contacto: ${contactMethod}. Mi contacto es: ${clientEmail} / ${clientPhone}. ¡Gracias!`
-        : `Hi Bryan, I'm ${clientName}. I'd like to schedule a visit or call for: ${wishlistNames}. Preferred date: ${preferredDate}. Time: ${preferredTime}. Contact method: ${contactMethod}. Contact: ${clientEmail} / ${clientPhone}. Thank you!`;
+        ? `Hola Bryan y Dayana, soy ${clientName}. Me gustaría agendar una visita o llamada para la propiedad: ${wishlistNames}. Fecha sugerida: ${preferredDate}. Rango de hora: ${preferredTime}. Medio de contacto: ${contactMethod}. Mi contacto es: ${clientEmail} / ${clientPhone}. ¡Gracias!`
+        : `Hi Bryan & Dayana, I'm ${clientName}. I'd like to schedule a visit or call for: ${wishlistNames}. Preferred date: ${preferredDate}. Time: ${preferredTime}. Contact method: ${contactMethod}. Contact: ${clientEmail} / ${clientPhone}. Thank you!`;
     } else if (activeFunnelType === "inquiry") {
       message = lang === "es"
-        ? `Hola Bryan, soy ${clientName}. Tengo una consulta sobre la propiedad ${wishlistNames}: "${inquiryMessage}". Mi contacto es: ${clientEmail} / ${clientPhone}. ¡Gracias!`
-        : `Hi Bryan, I'm ${clientName}. I have a question about ${wishlistNames}: "${inquiryMessage}". Contact: ${clientEmail} / ${clientPhone}. Thank you!`;
+        ? `Hola Bryan y Dayana, soy ${clientName}. Tengo una consulta sobre la propiedad ${wishlistNames}: "${inquiryMessage}". Mi contacto es: ${clientEmail} / ${clientPhone}. ¡Gracias!`
+        : `Hi Bryan & Dayana, I'm ${clientName}. I have a question about ${wishlistNames}: "${inquiryMessage}". Contact: ${clientEmail} / ${clientPhone}. Thank you!`;
     } else {
       const service = qualification.requestedService;
       if (service === "information") {
         message = lang === "es"
-          ? `Hola Bryan, soy ${clientName}. Estoy interesado/a en recibir información detallada sobre la(s) siguiente(s) propiedad(es) de mi wishlist: ${wishlistNames}. Mi contacto es: ${clientEmail} / ${clientPhone}. Quedo atento/a a su respuesta. ¡Muchas gracias!`
-          : `Hi Bryan, I'm ${clientName}. I'm interested in receiving detailed information about the following propert${wishlistNames.includes(",") ? "ies" : "y"} from my wishlist: ${wishlistNames}. You can reach me at: ${clientEmail} / ${clientPhone}. Looking forward to hearing from you!`;
+          ? `Hola Bryan y Dayana, soy ${clientName}. Estoy interesado/a en recibir información detallada sobre la(s) siguiente(s) propiedad(es) de mi wishlist: ${wishlistNames}. Mi contacto es: ${clientEmail} / ${clientPhone}. Quedo atento/a a su respuesta. ¡Muchas gracias!`
+          : `Hi Bryan & Dayana, I'm ${clientName}. I'm interested in receiving detailed information about the following propert${wishlistNames.includes(",") ? "ies" : "y"} from my wishlist: ${wishlistNames}. You can reach me at: ${clientEmail} / ${clientPhone}. Looking forward to hearing from you!`;
       } else if (service === "visit") {
         message = lang === "es"
-          ? `Hola Bryan, soy ${clientName}. Me gustaría coordinar una visita presencial a la(s) siguiente(s) propiedad(es): ${wishlistNames}. Mi disponibilidad es flexible y pueden contactarme en: ${clientEmail} / ${clientPhone}. ¡Gracias de antemano!`
-          : `Hi Bryan, I'm ${clientName}. I'd like to coordinate a property visit to: ${wishlistNames}. I'm flexible on timing and you can reach me at: ${clientEmail} / ${clientPhone}. Thank you!`;
+          ? `Hola Bryan y Dayana, soy ${clientName}. Me gustaría coordinar una visita presencial a la(s) siguiente(s) propiedad(es): ${wishlistNames}. Mi disponibilidad es flexible y pueden contactarme en: ${clientEmail} / ${clientPhone}. ¡Gracias de antemano!`
+          : `Hi Bryan & Dayana, I'm ${clientName}. I'd like to coordinate a property visit to: ${wishlistNames}. I'm flexible on timing and you can reach me at: ${clientEmail} / ${clientPhone}. Thank you!`;
       } else if (service === "guided_tour") {
         message = lang === "es"
-          ? `Hola Bryan, soy ${clientName}. Me interesa el tour guiado con transporte incluido para visitar: ${wishlistNames}. Por favor indíqueme fechas disponibles y cualquier detalle del recorrido. Mi contacto: ${clientEmail} / ${clientPhone}. ¡Con mucho gusto!`
-          : `Hi Bryan, I'm ${clientName}. I'm interested in the guided tour with transportation included to visit: ${wishlistNames}. Please let me know available dates and any tour details. Contact me at: ${clientEmail} / ${clientPhone}. Thank you!`;
+          ? `Hola Bryan y Dayana, soy ${clientName}. Me interesa el tour guiado con transporte incluido para visitar: ${wishlistNames}. Por favor indíqueme fechas disponibles y cualquier detalle del recorrido. Mi contacto: ${clientEmail} / ${clientPhone}. ¡Con mucho gusto!`
+          : `Hi Bryan & Dayana, I'm ${clientName}. I'm interested in the guided tour with transportation included to visit: ${wishlistNames}. Please let me know available dates and any tour details. Contact me at: ${clientEmail} / ${clientPhone}. Thank you!`;
       }
     }
 
@@ -1268,13 +1268,13 @@ export default function Home() {
               <TiltCard className="w-full">
                 <div className="grid gap-8 px-6 py-10 md:px-12 md:py-14 w-full rounded-[2.5rem] border border-white/5 bg-black/35 shadow-[0_40px_120px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.1)] backdrop-blur-md overflow-hidden">
                   <div className="absolute inset-0 bg-gradient-to-br from-white/[0.03] to-transparent pointer-events-none" />
-              <div className="mx-auto w-fit rounded-full border border-white/10 bg-white/5 p-1 shadow-inner shadow-black/30">
-                <div className="relative h-28 w-28 overflow-hidden rounded-full border border-sunset/40">
+              <div className="mx-auto w-fit rounded-full border border-sunset/30 bg-white/5 p-1.5 shadow-lg shadow-black/40">
+                <div className="relative h-36 w-36 md:h-44 md:w-44 overflow-hidden rounded-full border border-sunset/50">
                   <Image
-                    src={getAssetPath("/images/bryan-headshot.jpg")}
-                    alt="Bryan Viquez"
+                    src={getAssetPath("/images/bryan-dayana.jpg")}
+                    alt="Bryan & Dayana"
                     fill
-                    className="object-cover grayscale hover:grayscale-0 transition duration-500"
+                    className="object-cover object-[50%_20%] transition duration-500 hover:scale-105"
                     priority
                   />
                 </div>

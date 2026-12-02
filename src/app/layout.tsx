@@ -26,7 +26,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Bryan Viquez | Imagine Property Management & Real Estate",
+  title: "Bryan & Dayana | Imagine Property Management & Real Estate",
   description: "Architect of Exclusivity in Costa Rica. High-end, sophisticated Property Management.",
   icons: {
     icon: "/images/imagine-logo.jpg",

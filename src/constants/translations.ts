@@ -8,8 +8,8 @@ export const TRANSLATIONS = {
       tours: "Discovery Tours",
     },
     hero: {
-      badge: "Bryan Viquez - Your real estate ally.",
-      intro: "Hello, I am Bryan. At Imagine RE & PM, I do not believe in complicated processes. My goal is to make things easy for you with honesty and real market knowledge, whether you are looking for a mountain lot, a business location, or a home for your family. Let us walk this path together with total peace of mind.",
+      badge: "Bryan & Dayana - Your real estate allies.",
+      intro: "Hello, we are Bryan and Dayana. At Imagine RE & PM, we do not believe in complicated processes. Our goal is to make things easy for you with honesty and real market knowledge, whether you are looking for a mountain lot, a business location, or a home for your family. Let us walk this path together with total peace of mind.",
       title1: "Your path to the",
       title2: "ideal property in Costa Rica",
       description: "We source exceptional residences, elevate ownership with dedicated concierge care, and make every acquisition feel like a private celebration.",
@@ -219,8 +219,8 @@ export const TRANSLATIONS = {
       tours: "Discovery Tours",
     },
     hero: {
-      badge: "Bryan Viquez - Tu aliado inmobiliario.",
-      intro: "Hola, soy Bryan. En Imagine RE & PM no creo en los procesos complicados. Mi meta es facilitarte las cosas con honestidad y conocimiento real del mercado, ya sea que estés buscando un lote de montaña, la ubicación para tu negocio o la casa para tu familia. Caminemos juntos el proceso con total tranquilidad.",
+      badge: "Bryan & Dayana - Tus aliados inmobiliarios.",
+      intro: "Hola, somos Bryan y Dayana. En Imagine RE & PM no creemos en los procesos complicados. Nuestra meta es facilitarte las cosas con honestidad y conocimiento real del mercado, ya sea que estés buscando un lote de montaña, la ubicación para tu negocio o la casa para tu familia. Caminemos juntos el proceso con total tranquilidad.",
       title1: "Tu camino a la",
       title2: "propiedad ideal en Costa Rica",
       description: "Encontramos residencias excepcionales, elevamos la propiedad con un servicio concierge dedicado y hacemos que cada adquisición se sienta como una celebración privada.",
