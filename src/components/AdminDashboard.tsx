@@ -85,40 +85,38 @@ export default function AdminDashboard({
 
   // Seed / Load Collaborators, Session, Leads & Postings on Mount
   useEffect(() => {
-    // 1. Collaborators
+    // 1. Collaborators (display metadata only — login is strictly verified by Firebase Auth)
     const storedCols = localStorage.getItem("imagine_collaborators");
     let colsList: Collaborator[] = [];
     if (storedCols) {
       try { colsList = JSON.parse(storedCols); } catch (e) {}
     }
-    if (!colsList || colsList.length === 0) {
+    // Strip legacy insecure "admin" password if present in existing browsers
+    colsList = (colsList || []).map(c =>
+      c.password === "admin" ? { ...c, password: "" } : c
+    );
+    if (colsList.length === 0) {
       colsList = [
-        { id: "col-1", name: "Bryan Viquez", username: "admin", password: "admin", role: "Administrador" }
+        { id: "col-1", name: "Bryan & Dayana", username: "admin", password: "", role: "Administrador" }
       ];
-      localStorage.setItem("imagine_collaborators", JSON.stringify(colsList));
     }
+    localStorage.setItem("imagine_collaborators", JSON.stringify(colsList));
     setCollaborators(colsList);
 
-    // Session check (+ verify the Firebase Auth session that publishing depends on)
-    const activeSessionUser = sessionStorage.getItem("imagine_admin_username");
-    if (activeSessionUser) {
-      const match = colsList.find(c => c.username === activeSessionUser);
-      if (match) {
-        setCurrentUser(match);
+    // Session check: ONLY authorize when an active Firebase Auth session exists
+    getCloudUserEmail().then(email => {
+      if (email) {
+        const displayName = email.toLowerCase() === "admin@imaginere.com" ? "Bryan & Dayana" : email;
+        setCurrentUser({ id: "fb-admin", name: displayName, username: email, password: "", role: "Administrador" });
+        setCloudStatus({ state: "connected", email });
         setIsAuthorized(true);
+      } else {
+        sessionStorage.removeItem("imagine_admin_username");
+        setIsAuthorized(false);
+        setCurrentUser(null);
+        setCloudStatus({ state: "disconnected", error: "no-session" });
       }
-      getCloudUserEmail().then(email => {
-        if (email) {
-          setCloudStatus({ state: "connected", email });
-          if (!match) {
-            setCurrentUser({ id: "fb-admin", name: email, username: activeSessionUser, password: "", role: "Administrador" });
-            setIsAuthorized(true);
-          }
-        } else {
-          setCloudStatus({ state: "disconnected", error: "no-session" });
-        }
-      });
-    }
+    });
 
     // 2. Leads
     const storedLeads = localStorage.getItem("imagine_leads");
@@ -240,33 +238,21 @@ export default function AdminDashboard({
     setLoginError("");
     setIsLoggingIn(true);
 
-    const storedCols = localStorage.getItem("imagine_collaborators");
-    let colsList: Collaborator[] = [];
-    if (storedCols) {
-      try { colsList = JSON.parse(storedCols); } catch (err) {}
-    }
-    if (!colsList || colsList.length === 0) {
-      colsList = [
-        { id: "col-1", name: "Bryan Viquez", username: "admin", password: "admin", role: "Administrador" }
-      ];
-    }
-
     const normalizedUser = loginUsername.trim().toLowerCase();
-    const localMatch = colsList.find(c => c.username.toLowerCase() === normalizedUser && c.password === loginPassword);
-
-    // Firebase Auth sign-in is REQUIRED to publish to the cloud (Firestore/Storage rules
-    // reject anonymous writes). Firebase passwords must be at least 6 characters.
-    let cloudEmail: string | null = null;
-    let cloudError = "";
     const emailToUse = normalizedUser.includes("@")
       ? normalizedUser
       : normalizedUser === "admin" ? "admin@imaginere.com" : normalizedUser;
 
+    // Strictly authenticate via Firebase Auth (legacy local "admin/admin" bypass removed)
+    let cloudEmail: string | null = null;
+    let cloudError = "";
     try {
       const { initFirebase } = await import("@/utils/firebase");
       const { signInWithEmailAndPassword } = await import("firebase/auth");
       const fb = await initFirebase();
-      if (fb && fb.auth) {
+      if (!fb || !fb.auth) {
+        cloudError = "auth/not-configured";
+      } else {
         const cred = await signInWithEmailAndPassword(fb.auth, emailToUse, loginPassword);
         cloudEmail = cred.user.email || emailToUse;
       }
@@ -275,23 +261,19 @@ export default function AdminDashboard({
       console.warn("Firebase Auth sign-in failed:", cloudError);
     }
 
-    // Accept either a local collaborator OR a valid Firebase account.
-    const match: Collaborator | null = localMatch || (cloudEmail
-      ? { id: "fb-admin", name: cloudEmail, username: normalizedUser, password: "", role: "Administrador" }
-      : null);
-
     setIsLoggingIn(false);
-    if (match) {
-      setCurrentUser(match);
+    if (cloudEmail) {
+      const displayName = cloudEmail.toLowerCase() === "admin@imaginere.com" ? "Bryan & Dayana" : cloudEmail;
+      setCurrentUser({ id: "fb-admin", name: displayName, username: cloudEmail, password: "", role: "Administrador" });
       setIsAuthorized(true);
-      setCloudStatus(cloudEmail ? { state: "connected", email: cloudEmail } : { state: "disconnected", error: cloudError });
-      sessionStorage.setItem("imagine_admin_username", match.username);
+      setCloudStatus({ state: "connected", email: cloudEmail });
+      sessionStorage.setItem("imagine_admin_username", cloudEmail);
     } else {
-      const detail = cloudError ? ` (${cloudError} — ${emailToUse})` : "";
+      const detail = cloudError ? ` (${cloudError})` : "";
       setLoginError(
         lang === "es"
-          ? `Usuario o contraseña incorrectos${detail}. Verifica el correo y contraseña creados en Firebase Console → Authentication.`
-          : `Invalid username or password${detail}. Verify the email and password created in Firebase Console → Authentication.`
+          ? `Usuario o contraseña incorrectos${detail}. Ingrese con su cuenta y contraseña de Firebase.`
+          : `Invalid username or password${detail}. Sign in with your Firebase account and password.`
       );
     }
   };
