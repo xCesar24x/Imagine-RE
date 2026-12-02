@@ -518,21 +518,6 @@ export default function Home() {
   const [modalTab, setModalTab] = useState<"gallery" | "360" | "map" | "video">("gallery");
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [activePanoramaIndex, setActivePanoramaIndex] = useState(0);
-  const [showPreloader, setShowPreloader] = useState(true);
-
-  useEffect(() => {
-    try {
-      if (sessionStorage.getItem("imagine_preloader_seen") === "1") {
-        setShowPreloader(false);
-        return;
-      }
-      sessionStorage.setItem("imagine_preloader_seen", "1");
-    } catch (_) {}
-    const timer = setTimeout(() => {
-      setShowPreloader(false);
-    }, 1200);
-    return () => clearTimeout(timer);
-  }, []);
 
   useEffect(() => {
     if (!selectedProperty) return;
@@ -1062,67 +1047,6 @@ export default function Home() {
 
   return (
     <main className="min-h-screen text-pearl selection:bg-sunset selection:text-jungle relative">
-      {/* Brand Preloader Screen */}
-      <AnimatePresence>
-        {showPreloader && (
-          <motion.div
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.8, ease: "easeInOut" }}
-            className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-[#02140f] overflow-hidden"
-          >
-            {/* Ambient gold glow behind the logo */}
-            <motion.div
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 0.15 }}
-              transition={{ duration: 1.5, ease: "easeOut" }}
-              className="absolute w-[400px] h-[400px] bg-[#d4af37] rounded-full blur-[100px] pointer-events-none hidden md:block"
-            />
-            
-            <div className="relative flex flex-col items-center max-w-sm px-6">
-              {/* Logo Container with a golden spike/shimmer effect */}
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 1.2, ease: "easeOut" }}
-                className="relative w-48 h-48 md:w-60 md:h-60 rounded-3xl overflow-hidden shadow-2xl border border-white/5 bg-[#02140f]"
-              >
-                <img
-                  src={getAssetPath("/images/imagine-logo.jpg")}
-                  alt="Imagine RE & PM Logo"
-                  className="w-full h-full object-cover"
-                />
-                
-                {/* Golden "spike" shimmer flash */}
-                <motion.div
-                  initial={{ left: "-100%", opacity: 0 }}
-                  animate={{ left: "200%", opacity: [0, 0.8, 0] }}
-                  transition={{ delay: 1.4, duration: 1.2, ease: "easeInOut" }}
-                  className="absolute top-0 bottom-0 w-1/2 bg-gradient-to-r from-transparent via-[#d4af37]/35 to-transparent skew-x-12 pointer-events-none hidden md:block"
-                />
-              </motion.div>
-
-              {/* Spike pulse expanding ripple */}
-              <motion.div
-                initial={{ scale: 0.9, opacity: 0, border: "1px solid rgba(212,175,55,0.4)" }}
-                animate={{ scale: 1.3, opacity: [0, 0.5, 0], border: "1px solid rgba(212,175,55,0)" }}
-                transition={{ delay: 1.5, duration: 1.0, ease: "easeOut" }}
-                className="absolute inset-0 rounded-3xl pointer-events-none hidden md:block"
-              />
-              
-              {/* Preloader progress bar */}
-              <div className="mt-8 w-32 h-[1px] bg-white/10 relative overflow-hidden rounded-full">
-                <motion.div 
-                  initial={{ left: "-100%" }}
-                  animate={{ left: "100%" }}
-                  transition={{ duration: 2.2, ease: "easeInOut" }}
-                  className="absolute inset-0 bg-[#d4af37]"
-                />
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
       {/* Immersive Neuromarketing Background (isolated state, zero root re-renders) */}
       <div className="fixed inset-0 z-[-1] overflow-hidden pointer-events-none bg-[#020f0a]">
         <RotatingBackgroundLayer
@@ -1245,135 +1169,77 @@ export default function Home() {
       {/* Main Views Routing */}
       {activeTab === "catalog" && (
         <>
-          {/* Hero Section with Rotating Background */}
-          <section className="relative min-h-[95vh] flex items-center justify-center overflow-hidden py-24 mt-[88px]">
+          {/* Compact Editorial Hero — keeps properties immediately visible with minimal scroll */}
+          <section className="relative overflow-hidden pt-28 pb-10 md:pt-32 md:pb-12 px-6 md:px-12">
             <div className="absolute inset-0 z-0">
               <RotatingBackgroundLayer
                 images={siteSettings.rotatingBackgrounds}
                 paused={isAdminOpen || Boolean(selectedProperty)}
-                opacityClass="opacity-80"
+                opacityClass="opacity-75"
               />
-              {/* Dark dramatic overlay */}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#020f0a] via-[#02140f]/45 to-[#020f0a]/20" />
-              {/* Additional radial glow for focus */}
-              <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-transparent via-[#020f0a]/40 to-[#020f0a] pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-b from-[#020f0a]/60 via-[#02140f]/55 to-[#020f0a]" />
             </div>
 
             <motion.div
-              initial={{ opacity: 0, y: 42 }}
+              initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.8, delay: 0.1 }}
-              className="relative z-10 w-full max-w-5xl mx-4"
+              transition={{ duration: 0.5 }}
+              className="relative z-10 w-full max-w-[1600px] mx-auto"
             >
-              <TiltCard className="w-full">
-                <div className="grid gap-8 px-6 py-10 md:px-12 md:py-14 w-full rounded-[2.5rem] border border-white/5 bg-black/35 shadow-[0_40px_120px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.1)] backdrop-blur-md overflow-hidden">
+              <TiltCard className="w-full rounded-[2rem]">
+                <div className="flex flex-col md:flex-row items-center gap-6 md:gap-10 px-6 py-7 md:px-10 md:py-8 w-full rounded-[2rem] border border-white/10 bg-black/45 shadow-[0_30px_90px_rgba(0,0,0,0.5),inset_0_1px_1px_rgba(255,255,255,0.1)] backdrop-blur-md overflow-hidden">
                   <div className="absolute inset-0 bg-gradient-to-br from-white/[0.03] to-transparent pointer-events-none" />
-              <div className="mx-auto w-fit rounded-full border border-sunset/30 bg-white/5 p-1.5 shadow-lg shadow-black/40">
-                <div className="relative h-36 w-36 md:h-44 md:w-44 overflow-hidden rounded-full border border-sunset/50">
-                  <Image
-                    src={getAssetPath("/images/bryan-dayana.jpg")}
-                    alt="Bryan & Dayana"
-                    fill
-                    className="object-cover object-[50%_20%] transition duration-500 hover:scale-105"
-                    priority
-                  />
-                </div>
-              </div>
 
-              <div className="text-center">
-                <div className="inline-flex items-center justify-center gap-3 rounded-full border border-sunset/20 bg-[#e5c777]/10 px-5 py-2 text-[10px] md:text-xs uppercase tracking-[0.36em] text-sunset/90 shadow-sm shadow-sunset/10">
-                  {t.hero.badge}
-                </div>
-                
-                {/* Bryan's Personal Intro Greeting */}
-                <p className="mx-auto mt-6 max-w-2xl text-xs md:text-sm leading-relaxed text-pearl/85 font-sans italic px-4">
-                  "{(t.hero as any).intro}"
-                </p>
-
-                <h1 className="mt-8 text-4xl md:text-6xl xl:text-7xl font-serif uppercase tracking-[-0.03em] leading-tight text-pearl flex flex-wrap justify-center">
-                  <AEAnimatedText text={t.hero.title1} delay={0.15} effect="blur" />
-                  <span className="inline-block w-full h-0 md:hidden" />
-                  <AEAnimatedText text={t.hero.title2} delay={0.5} effect="fadeUp" className="text-sunset" />
-                </h1>
-                <p className="mx-auto mt-6 max-w-3xl text-sm md:text-base leading-relaxed text-gray-300/90">
-                  {t.hero.description}
-                </p>
-              </div>
-
-              <div className="grid gap-4 md:grid-cols-[1.2fr_0.8fr] items-center">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="rounded-3xl border border-white/10 bg-white/5 p-6 shadow-sm shadow-black/20">
-                    <div className="text-[10px] uppercase tracking-[0.32em] text-gray-400">{t.hero.stats.investment}</div>
-                    <div className="mt-3 text-4xl font-serif text-pearl">15+</div>
-                    <div className="mt-2 text-xs text-gray-300 leading-relaxed">{t.hero.stats.investmentDesc}</div>
+                  {/* Portrait of Bryan & Dayana */}
+                  <div className="shrink-0 rounded-full border border-sunset/35 bg-white/5 p-1.5 shadow-lg shadow-black/40">
+                    <div className="relative h-28 w-28 sm:h-32 sm:w-32 md:h-40 md:w-40 overflow-hidden rounded-full border border-sunset/55">
+                      <Image
+                        src={getAssetPath("/images/bryan-dayana.jpg")}
+                        alt="Bryan & Dayana"
+                        fill
+                        className="object-cover object-[50%_20%] transition duration-500 hover:scale-105"
+                        priority
+                      />
+                    </div>
                   </div>
-                  <div className="rounded-3xl border border-white/10 bg-white/5 p-6 shadow-sm shadow-black/20">
-                    <div className="text-[10px] uppercase tracking-[0.32em] text-gray-400">{t.hero.stats.concierge}</div>
-                    <div className="mt-3 text-4xl font-serif text-pearl">24/7</div>
-                    <div className="mt-2 text-xs text-gray-300 leading-relaxed">{t.hero.stats.conciergeDesc}</div>
+
+                  {/* Headline, Personal Intro & Direct CTAs */}
+                  <div className="flex-1 text-center md:text-left">
+                    <div className="inline-flex items-center justify-center gap-2 rounded-full border border-sunset/25 bg-[#e5c777]/10 px-4 py-1.5 text-[9px] md:text-[11px] uppercase tracking-[0.3em] text-sunset/95 font-semibold">
+                      {t.hero.badge}
+                    </div>
+
+                    <h1 className="mt-4 text-2xl sm:text-3xl md:text-4xl xl:text-5xl font-serif uppercase tracking-[-0.02em] leading-[1.15] text-pearl">
+                      <span>{t.hero.title1} </span>
+                      <span className="text-sunset">{t.hero.title2}</span>
+                    </h1>
+
+                    <p className="mt-3 max-w-3xl text-xs md:text-sm leading-relaxed text-pearl/85 font-sans italic">
+                      &ldquo;{(t.hero as any).intro}&rdquo;
+                    </p>
+
+                    <div className="mt-5 flex flex-wrap items-center justify-center md:justify-start gap-3 relative z-10">
+                      <button 
+                        onClick={() => { document.getElementById("collection")?.scrollIntoView({ behavior: "smooth" }); }}
+                        className="bg-sunset text-[#02100b] hover:bg-white px-7 py-3 rounded-full text-[10px] md:text-xs font-sans uppercase tracking-[0.2em] font-bold transition-all cursor-pointer shadow-[0_0_20px_rgba(212,175,55,0.28)]"
+                      >
+                        {t.hero.ctaPrimary}
+                      </button>
+                      <button 
+                        onClick={() => { setActiveTab("management"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                        className="px-7 py-3 rounded-full text-[10px] md:text-xs font-sans uppercase tracking-[0.2em] font-bold text-pearl border border-white/20 hover:bg-white/10 transition-colors cursor-pointer"
+                      >
+                        {t.hero.ctaSecondary}
+                      </button>
+                    </div>
                   </div>
                 </div>
-                <div className="rounded-3xl border border-white/10 bg-white/5 p-6 shadow-sm shadow-black/20 h-full flex flex-col justify-center">
-                  <div className="text-[10px] uppercase tracking-[0.32em] text-gray-400">{t.hero.stats.signature}</div>
-                  <div className="mt-3 text-3xl font-serif text-pearl">Bespoke</div>
-                  <div className="mt-2 text-xs text-gray-300 leading-relaxed">{t.hero.stats.signatureDesc}</div>
-                </div>
-                </div>              <div className="grid gap-4 md:grid-cols-[1.2fr_0.8fr] items-center relative z-10 mt-8">
-                <button 
-                  onClick={() => { document.getElementById("collection")?.scrollIntoView({ behavior: "smooth" }); }}
-                  className="bg-sunset text-[#02100b] hover:bg-white px-8 py-4 rounded-full text-[10px] md:text-xs font-sans uppercase tracking-[0.2em] font-bold transition-all cursor-pointer shadow-[0_0_20px_rgba(212,175,55,0.3)] hover:shadow-[0_0_30px_rgba(255,255,255,0.4)]"
-                >
-                  {t.hero.ctaPrimary}
-                </button>
-                <button 
-                  onClick={() => { setActiveTab("management"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
-                  className="px-8 py-4 rounded-full text-[10px] md:text-xs font-sans uppercase tracking-[0.2em] font-bold text-pearl border border-white/20 hover:bg-white/10 transition-colors cursor-pointer"
-                >
-                  {t.hero.ctaSecondary}
-                </button>
-              </div>
-            </div>
-            </TiltCard>
-          </motion.div>
-        </section>
-
-          {/* Services Section */}
-          <section id="services" className="py-24 px-6 md:px-12 max-w-[1600px] mx-auto scroll-mt-24">
-            <motion.div 
-              initial={{ opacity: 0, x: -60 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, margin: "-100px" }}
-              transition={{ duration: 0.8, delay: 0.2, ease: "easeOut" }}
-              className="mb-16 flex flex-col items-center text-center gap-4"
-            >
-              <div className="text-xs uppercase tracking-[0.36em] text-sunset font-semibold">{t.services.subtitle}</div>
-              <h2 className="text-3xl md:text-5xl font-serif">{t.services.title}</h2>
-              <p className="max-w-3xl text-sm md:text-base text-gray-300/90 leading-relaxed">
-                {t.services.description}
-              </p>
-            </motion.div>
-
-            <motion.div 
-              initial={{ opacity: 0, x: 60 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, margin: "-100px" }}
-              transition={{ duration: 0.8, delay: 0.4, ease: "easeOut" }}
-              className="grid gap-6 md:grid-cols-3"
-            >
-              {SERVICE_CARDS.map(({ title, description, icon: Icon }) => (
-                <div key={title} className="rounded-[2rem] border border-white/10 bg-white/5 p-8 shadow-[0_30px_80px_rgba(0,0,0,0.18)] backdrop-blur-xl hover:border-sunset/20 transition-all duration-300">
-                  <div className="inline-flex h-14 w-14 items-center justify-center rounded-3xl bg-sunset/10 text-sunset shadow-sm shadow-sunset/10 mb-6">
-                    <Icon size={24} />
-                  </div>
-                  <h3 className="text-xl md:text-2xl font-serif mb-4">{title}</h3>
-                  <p className="text-xs md:text-sm leading-relaxed text-gray-300/90">{description}</p>
-                </div>
-              ))}
+              </TiltCard>
             </motion.div>
           </section>
 
-          {/* The Property Engine (Catalog) */}
-          <section id="collection" className={`py-24 px-6 md:px-12 transition-colors duration-500 scroll-mt-24 ${SHOW_CATALOG_FILTERS ? catalogTheme.bg : "bg-[#020f0a]/40"}`}>
+          {/* The Property Engine (Catalog) — Front and Center */}
+          <section id="collection" className={`pt-8 pb-20 px-6 md:px-12 transition-colors duration-500 scroll-mt-24 ${SHOW_CATALOG_FILTERS ? catalogTheme.bg : "bg-[#020f0a]/40"}`}>
             
             {!SHOW_CATALOG_FILTERS && (
               <motion.div
@@ -1891,6 +1757,41 @@ export default function Home() {
                   {t.discoveryTours.bookNow} <ArrowRight size={18} />
                 </button>
               </div>
+            </motion.div>
+          </section>
+
+          {/* Services Section — cleanly positioned right after Properties */}
+          <section id="services" className="py-20 px-6 md:px-12 max-w-[1600px] mx-auto scroll-mt-24">
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-80px" }}
+              transition={{ duration: 0.6, ease: "easeOut" }}
+              className="mb-14 flex flex-col items-center text-center gap-4"
+            >
+              <div className="text-xs uppercase tracking-[0.36em] text-sunset font-semibold">{t.services.subtitle}</div>
+              <h2 className="text-3xl md:text-5xl font-serif">{t.services.title}</h2>
+              <p className="max-w-3xl text-sm md:text-base text-gray-300/90 leading-relaxed">
+                {t.services.description}
+              </p>
+            </motion.div>
+
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-80px" }}
+              transition={{ duration: 0.6, delay: 0.1, ease: "easeOut" }}
+              className="grid gap-6 md:grid-cols-3"
+            >
+              {SERVICE_CARDS.map(({ title, description, icon: Icon }) => (
+                <div key={title} className="rounded-[2rem] border border-white/10 bg-white/5 p-8 shadow-[0_30px_80px_rgba(0,0,0,0.18)] backdrop-blur-xl hover:border-sunset/20 transition-all duration-300">
+                  <div className="inline-flex h-14 w-14 items-center justify-center rounded-3xl bg-sunset/10 text-sunset shadow-sm shadow-sunset/10 mb-6">
+                    <Icon size={24} />
+                  </div>
+                  <h3 className="text-xl md:text-2xl font-serif mb-4">{title}</h3>
+                  <p className="text-xs md:text-sm leading-relaxed text-gray-300/90">{description}</p>
+                </div>
+              ))}
             </motion.div>
           </section>
         </>
