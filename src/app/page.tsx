@@ -37,7 +37,7 @@ import {
 } from "lucide-react";
 import { TRANSLATIONS } from "@/constants/translations";
 import { getAssetPath } from "@/utils/paths";
-import { getYouTubeEmbedUrl } from "@/utils/youtube";
+import { getYouTubeEmbedUrl, getYouTubeThumbnailUrl } from "@/utils/youtube";
 import AdminDashboard from "@/components/AdminDashboard";
 import { formatCognitivePrice, formatDualPrice } from "@/utils/price";
 
@@ -516,6 +516,7 @@ export default function Home() {
 
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
   const [modalTab, setModalTab] = useState<"gallery" | "360" | "map" | "video">("gallery");
+  const [isVideoPlaying, setIsVideoPlaying] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [activePanoramaIndex, setActivePanoramaIndex] = useState(0);
 
@@ -524,15 +525,24 @@ export default function Home() {
     setCurrentImageIndex(0);
     setActivePanoramaIndex(0);
     setModalTab("gallery");
+    setIsVideoPlaying(false);
 
-    if (!propertyHasFsMedia(selectedProperty)) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    if (!propertyHasFsMedia(selectedProperty)) {
+      return () => { document.body.style.overflow = prevOverflow; };
+    }
     let active = true;
     resolvePropertyMedia(selectedProperty).then(hydrated => {
       if (active) {
         setSelectedProperty(prev => (prev && prev.id === hydrated.id ? hydrated : prev));
       }
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      document.body.style.overflow = prevOverflow;
+    };
   }, [selectedProperty?.id]);
 
   // Wishlist State
@@ -2517,14 +2527,10 @@ export default function Home() {
         )}
       </AnimatePresence>
 
-      {/* Dynamic 360° Detail View Modal (Bilingual & Responsive Upgrades) */}
-      <AnimatePresence>
-        {selectedProperty && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex flex-col lg:flex-row bg-black/90 backdrop-blur-md"
+      {/* Dynamic 360° Detail View Modal — opaque solid backdrop (NO backdrop-blur so YouTube/360° render at full 60 FPS) */}
+      {selectedProperty && (
+          <div
+            className="fixed inset-0 z-50 flex flex-col lg:flex-row bg-[#010a08]"
           >
             {/* 360/Map/Video Viewer Area */}
             <div className="relative w-full h-[50vh] lg:h-full lg:w-2/3 bg-black">
@@ -2762,22 +2768,46 @@ export default function Home() {
               )}
 
               {modalTab === "video" && (
-                <div className="w-full h-full bg-[#010a08] flex flex-col items-center justify-center relative pt-16 lg:pt-20 pb-4 px-4">
+                <div className="w-full h-full bg-black flex items-center justify-center relative pt-14 lg:pt-16">
                   {selectedProperty.videoUrl ? (() => {
-                    const embedSrc = getYouTubeEmbedUrl(selectedProperty.videoUrl) || selectedProperty.videoUrl;
-                    return (
-                      <div className="w-full h-full max-w-5xl max-h-full flex items-center justify-center">
-                        <div className="w-full aspect-video max-h-full rounded-2xl overflow-hidden border border-white/10 shadow-2xl bg-black">
-                          <iframe
-                            src={embedSrc}
-                            title={`${selectedProperty.name} - Video`}
-                            className="w-full h-full border-0"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-                            referrerPolicy="strict-origin-when-cross-origin"
-                            allowFullScreen
+                    const ytEmbedAuto = getYouTubeEmbedUrl(selectedProperty.videoUrl, true);
+                    const ytThumb = getYouTubeThumbnailUrl(selectedProperty.videoUrl, false);
+                    const embedSrc = ytEmbedAuto || selectedProperty.videoUrl;
+
+                    if (ytThumb && !isVideoPlaying) {
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setIsVideoPlaying(true)}
+                          className="relative w-full h-full flex items-center justify-center bg-black group cursor-pointer"
+                          aria-label={lang === "es" ? "Reproducir video" : "Play video"}
+                        >
+                          <img
+                            src={ytThumb}
+                            alt={`${selectedProperty.name} Video Preview`}
+                            className="w-full h-full object-contain bg-black opacity-90 group-hover:opacity-100 transition-opacity"
                           />
-                        </div>
-                      </div>
+                          <div className="absolute inset-0 bg-black/25 group-hover:bg-black/15 transition-colors flex flex-col items-center justify-center gap-3">
+                            <div className="w-20 h-20 rounded-full bg-[#d4af37] text-[#02100b] flex items-center justify-center shadow-2xl group-hover:scale-110 transition-transform">
+                              <Play size={32} className="fill-current ml-1" />
+                            </div>
+                            <span className="px-4 py-1.5 rounded-full bg-black/75 border border-white/15 text-pearl text-[10px] font-sans uppercase tracking-[0.22em] font-semibold">
+                              {lang === "es" ? "Reproducir Video" : "Play Property Video"}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <iframe
+                        src={embedSrc}
+                        title={`${selectedProperty.name} - Video`}
+                        className="w-full h-full border-0 bg-black"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                        referrerPolicy="strict-origin-when-cross-origin"
+                        allowFullScreen
+                      />
                     );
                   })() : (
                     <>
@@ -2785,7 +2815,7 @@ export default function Home() {
                         <img
                           src={getAssetPath(selectedProperty.image)}
                           alt={selectedProperty.name}
-                          className="w-full h-full object-cover opacity-25 blur-sm"
+                          className="w-full h-full object-cover opacity-25"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-black/40" />
                       </div>
@@ -2808,7 +2838,7 @@ export default function Home() {
               {/* Media Tab Selector buttons */}
               <div className="absolute top-4 left-4 lg:top-8 lg:left-8 z-10 flex gap-2">
                 <button
-                  onClick={() => setModalTab("gallery")}
+                  onClick={() => { setModalTab("gallery"); setIsVideoPlaying(false); }}
                   className={`px-3 py-1.5 rounded-full border text-[9px] font-sans tracking-widest uppercase transition cursor-pointer ${
                     modalTab === "gallery"
                       ? "bg-sunset border-sunset text-jungle font-bold"
@@ -2818,7 +2848,7 @@ export default function Home() {
                   {lang === "es" ? "Galería" : "Gallery"}
                 </button>
                 <button
-                  onClick={() => setModalTab("360")}
+                  onClick={() => { setModalTab("360"); setIsVideoPlaying(false); }}
                   className={`px-3 py-1.5 rounded-full border text-[9px] font-sans tracking-widest uppercase transition cursor-pointer ${
                     modalTab === "360"
                       ? "bg-sunset border-sunset text-jungle font-bold"
@@ -2828,7 +2858,7 @@ export default function Home() {
                   360° VR
                 </button>
                 <button
-                  onClick={() => setModalTab("map")}
+                  onClick={() => { setModalTab("map"); setIsVideoPlaying(false); }}
                   className={`px-3 py-1.5 rounded-full border text-[9px] font-sans tracking-widest uppercase transition cursor-pointer ${
                     modalTab === "map"
                       ? "bg-sunset border-sunset text-jungle font-bold"
@@ -2860,11 +2890,7 @@ export default function Home() {
             </div>
 
             {/* Details Panel */}
-            <motion.div 
-              initial={{ opacity: 0, y: 60, x: 0 }}
-              animate={{ opacity: 1, y: 0, x: 0 }}
-              exit={{ opacity: 0, y: 60 }}
-              transition={{ type: "spring", damping: 25, stiffness: 180 }}
+            <div
               className="w-full lg:w-1/3 h-[50vh] lg:h-full bg-[#02221a] flex flex-col overflow-y-auto border-t lg:border-t-0 lg:border-l border-white/10 shadow-2xl"
             >
               <div className="p-6 lg:p-12 flex-1">
@@ -3052,10 +3078,9 @@ export default function Home() {
                   </button>
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </div>
+          </div>
+      )}
 
       <footer id="contact" className="relative mt-16 bg-transparent py-12 px-6">
         <div className="mx-auto flex max-w-[1600px] flex-col gap-8 md:flex-row md:items-center md:justify-between border-b border-white/5 pb-8">

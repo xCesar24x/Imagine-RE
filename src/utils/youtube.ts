@@ -58,17 +58,24 @@ export function extractYouTubeId(rawUrl?: string | null): string | null {
 /**
  * Returns an inline embeddable YouTube URL (plays inside the page without redirecting to YouTube).
  */
-export function getYouTubeEmbedUrl(rawUrl?: string | null): string | null {
+export function getYouTubeEmbedUrl(rawUrl?: string | null, autoplay = false): string | null {
   const id = extractYouTubeId(rawUrl);
   if (!id) return null;
-  return `https://www.youtube.com/embed/${id}?rel=0&modestbranding=1&playsinline=1`;
+  const params = new URLSearchParams({
+    rel: "0",
+    modestbranding: "1",
+    playsinline: "1",
+  });
+  if (autoplay) params.set("autoplay", "1");
+  return `https://www.youtube.com/embed/${id}?${params.toString()}`;
 }
 
 /**
  * Returns the YouTube preview thumbnail URL for a given video link.
  */
-export function getYouTubeThumbnailUrl(rawUrl?: string | null): string | null {
+export function getYouTubeThumbnailUrl(rawUrl?: string | null, highRes = false): string | null {
   const id = extractYouTubeId(rawUrl);
   if (!id) return null;
-  return `https://img.youtube.com/vi/${id}/hqdefault.jpg`;
+  return `https://img.youtube.com/vi/${id}/${highRes ? "maxresdefault" : "hqdefault"}.jpg`;
 }
+
