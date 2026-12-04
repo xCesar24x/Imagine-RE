@@ -33,9 +33,15 @@ import {
   Shield,
   Home as HomeIcon,
   Building2,
-  RefreshCw
+  RefreshCw,
+  BedDouble,
+  Bath,
+  Car,
+  Ruler,
+  Trees
 } from "lucide-react";
 import { TRANSLATIONS } from "@/constants/translations";
+import { getAmenityMeta } from "@/constants/amenities";
 import { getAssetPath } from "@/utils/paths";
 import { getYouTubeEmbedUrl, getYouTubeThumbnailUrl } from "@/utils/youtube";
 import AdminDashboard from "@/components/AdminDashboard";
@@ -2914,93 +2920,147 @@ export default function Home() {
                   {lang === "es" && selectedProperty.nameEs ? selectedProperty.nameEs : selectedProperty.name}
                 </h2>
                 
-                <div className="text-base lg:text-lg font-sans font-semibold mb-8 border-b border-white/10 pb-6 text-[#d4af37]">
+                <div className="text-base lg:text-lg font-sans font-semibold mb-6 border-b border-white/10 pb-5 text-[#d4af37]">
                   {formatDualPrice(selectedProperty.price, selectedProperty.currency || "USD", rates, lang).dualString}
                 </div>
 
-                <div className="space-y-6 mb-8">
-                  <div>
-                    <h4 className="text-[10px] font-sans uppercase tracking-widest text-gray-400 mb-2">{t.modal.archSoul}</h4>
-                    <p className="font-sans text-xs md:text-sm text-gray-300 leading-relaxed font-light">
+                {/* Visual Key Specs Grid (Bedrooms, Bathrooms, Garage, Areas) */}
+                {(() => {
+                  const constM2 = selectedProperty.constructionSizeM2 || selectedProperty.m2 || Math.round((selectedProperty.sqft || 0) * 0.092903);
+                  const constSqft = Math.round(constM2 * 10.76391);
+                  const lotM2 = selectedProperty.lotSizeM2 || 0;
+                  const lotAcres = (lotM2 / 4046.85642).toFixed(2);
+                  const beds = selectedProperty.suites || 0;
+                  const baths = selectedProperty.bathrooms || 0;
+                  const garage = selectedProperty.garageSpaces || 0;
+
+                  return (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-3 mb-7">
+                      {beds > 0 && (
+                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/10">
+                          <div className="w-9 h-9 rounded-xl bg-[#d4af37]/12 border border-[#d4af37]/25 flex items-center justify-center text-[#d4af37] shrink-0">
+                            <BedDouble size={18} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] uppercase tracking-wider text-gray-400 font-sans">
+                              {lang === "es" ? "Cuartos" : "Bedrooms"}
+                            </div>
+                            <div className="text-sm font-serif text-pearl font-semibold">
+                              {beds} {beds === 1 ? (lang === "es" ? "Cuarto" : "Bedroom") : (lang === "es" ? "Cuartos" : "Bedrooms")}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {baths > 0 && (
+                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/10">
+                          <div className="w-9 h-9 rounded-xl bg-[#d4af37]/12 border border-[#d4af37]/25 flex items-center justify-center text-[#d4af37] shrink-0">
+                            <Bath size={18} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] uppercase tracking-wider text-gray-400 font-sans">
+                              {lang === "es" ? "Baños" : "Bathrooms"}
+                            </div>
+                            <div className="text-sm font-serif text-pearl font-semibold">
+                              {baths} {baths === 1 ? (lang === "es" ? "Baño" : "Bath") : (lang === "es" ? "Baños" : "Baths")}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {garage > 0 && (
+                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/10">
+                          <div className="w-9 h-9 rounded-xl bg-[#d4af37]/12 border border-[#d4af37]/25 flex items-center justify-center text-[#d4af37] shrink-0">
+                            <Car size={18} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] uppercase tracking-wider text-gray-400 font-sans">
+                              {lang === "es" ? "Cochera" : "Garage"}
+                            </div>
+                            <div className="text-sm font-serif text-pearl font-semibold">
+                              {garage} {garage === 1 ? (lang === "es" ? "Carro" : "Car") : (lang === "es" ? "Carros" : "Cars")}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {constM2 > 0 && (
+                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/10">
+                          <div className="w-9 h-9 rounded-xl bg-[#d4af37]/12 border border-[#d4af37]/25 flex items-center justify-center text-[#d4af37] shrink-0">
+                            <Ruler size={18} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] uppercase tracking-wider text-gray-400 font-sans">
+                              {lang === "es" ? "Construcción" : "Living Area"}
+                            </div>
+                            <div className="text-sm font-serif text-pearl font-semibold leading-tight">
+                              {constM2.toLocaleString("en-US")} m²
+                            </div>
+                            <div className="text-[10px] font-sans text-gray-400">
+                              ~{constSqft.toLocaleString("en-US")} {t.card.sqft}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {lotM2 > 0 && (
+                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/10">
+                          <div className="w-9 h-9 rounded-xl bg-[#d4af37]/12 border border-[#d4af37]/25 flex items-center justify-center text-[#d4af37] shrink-0">
+                            <Trees size={18} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] uppercase tracking-wider text-gray-400 font-sans">
+                              {lang === "es" ? "Terreno" : "Lot Size"}
+                            </div>
+                            <div className="text-sm font-serif text-pearl font-semibold leading-tight">
+                              {lotM2.toLocaleString("en-US")} m²
+                            </div>
+                            <div className="text-[10px] font-sans text-gray-400">
+                              {lotAcres} acres
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                <div className="space-y-7 mb-8">
+                  {/* Description — preserves exact paragraphs, line breaks, and spacing from CRUD */}
+                  <div className="pt-5 border-t border-white/10">
+                    <h4 className="text-[10px] font-sans uppercase tracking-[0.22em] text-sunset font-semibold mb-3">
+                      {lang === "es" ? "Descripción de la Propiedad" : t.modal.archSoul}
+                    </h4>
+                    <div className="font-sans text-xs md:text-[13.5px] text-gray-200/90 leading-7 font-light whitespace-pre-wrap break-words">
                       {lang === "es" && selectedProperty.descriptionEs ? selectedProperty.descriptionEs : selectedProperty.description}
-                    </p>
-                  </div>
-                  
-                  <div className="grid grid-cols-2 gap-6 pt-6 border-t border-white/10">
-                    <div>
-                      <div className="text-sunset text-[10px] mb-1 font-sans uppercase tracking-wider">
-                        {lang === "es" ? "Construcción" : "Construction Area"}
-                      </div>
-                      <div className="text-sm lg:text-base font-serif text-pearl">
-                        {(selectedProperty.constructionSizeM2 || selectedProperty.m2 || Math.round(selectedProperty.sqft * 0.092903)).toLocaleString("en-US")} m²
-                        <span className="block text-[10px] font-sans text-gray-400 font-normal mt-0.5">
-                          (~{Math.round((selectedProperty.constructionSizeM2 || selectedProperty.m2 || Math.round(selectedProperty.sqft * 0.092903)) * 10.76391).toLocaleString("en-US")} {t.card.sqft})
-                        </span>
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-sunset text-[10px] mb-1 font-sans uppercase tracking-wider">
-                        {lang === "es" ? "Terreno" : "Lot Size"}
-                      </div>
-                      <div className="text-sm lg:text-base font-serif text-pearl">
-                        {(selectedProperty.lotSizeM2 || 0) > 0 ? (
-                          <>
-                            {(selectedProperty.lotSizeM2 || 0).toLocaleString("en-US")} m²
-                            <span className="block text-[10px] font-sans text-gray-400 font-normal mt-0.5">
-                              (~{Math.round((selectedProperty.lotSizeM2 || 0) * 10.76391).toLocaleString("en-US")} {t.card.sqft} / {((selectedProperty.lotSizeM2 || 0) / 4046.85642).toFixed(4)} acres)
-                            </span>
-                          </>
-                        ) : (
-                          "N/A"
-                        )}
-                      </div>
-                    </div>
-                    <div className="col-span-2">
-                      <div className="text-sunset text-[10px] mb-1 font-sans uppercase tracking-wider">{t.modal.accommodations}</div>
-                      <div className="text-sm lg:text-base font-serif text-pearl">{selectedProperty.suites} {t.modal.suitesSuffix}</div>
                     </div>
                   </div>
 
+                  {/* Visual Amenities & Features Grid with Miniature Icons */}
                   {selectedProperty.amenities && selectedProperty.amenities.length > 0 && (
                     <div className="pt-6 border-t border-white/10">
-                      <h4 className="text-sunset text-[10px] mb-3 font-sans uppercase tracking-wider">
-                        {lang === "es" ? "Amenidades" : "Amenities"}
+                      <h4 className="text-sunset text-[10px] mb-3.5 font-sans uppercase tracking-[0.22em] font-semibold">
+                        {lang === "es" ? "Características y Amenidades" : "Features & Amenities"}
                       </h4>
-                      <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs text-gray-300 font-sans font-light">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {selectedProperty.amenities.map(amenityId => {
-                          const matched = [
-                            { id: "garden", es: "Jardín", en: "Garden" },
-                            { id: "attic", es: "Ático", en: "Attic" },
-                            { id: "garage", es: "Garaje", en: "Garage" },
-                            { id: "terrace", es: "Terraza", en: "Terrace" },
-                            { id: "pool", es: "Piscina Privada", en: "Private Pool" },
-                            { id: "closet", es: "Walk-in Closet", en: "Walk-in Closet" },
-                            { id: "kitchen", es: "Cocina Integral", en: "Equipped Kitchen" },
-                            { id: "laundry", es: "Cuarto de Lavado", en: "Laundry Room" },
-                            { id: "storage", es: "Bodega", en: "Storage Room" },
-                            { id: "balcony", es: "Balcón", en: "Balcony" },
-                            { id: "theater", es: "Cine en Casa", en: "Home Theater" },
-                            { id: "games", es: "Sala de Juegos", en: "Game Room" },
-                            { id: "bar", es: "Minibar / Bar Privado", en: "Home Bar" },
-                            { id: "wine", es: "Cava de Vinos", en: "Wine Cellar" },
-                            { id: "gym", es: "Gimnasio Privado", en: "Private Gym" },
-                            { id: "sauna", es: "Spa / Sauna", en: "Sauna / Spa" },
-                            { id: "court", es: "Cancha de Tenis/Pádel", en: "Tennis/Padel Court" },
-                            { id: "helipad", es: "Helipuerto", en: "Helipad" },
-                            { id: "funicular", es: "Funicular", en: "Funicular" },
-                            { id: "guesthouse", es: "Casa de Huéspedes", en: "Guest House" },
-                            { id: "firepit", es: "Fogata / Fire Pit", en: "Fire Pit" },
-                            { id: "jacuzzi", es: "Jacuzzi Exterior", en: "Outdoor Jacuzzi" }
-                          ].find(a => a.id === amenityId);
-                          return matched ? (
-                            <div key={amenityId} className="flex items-center gap-1.5">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#d4af37]" />
-                              <span>{lang === "es" ? matched.es : matched.en}</span>
-                            </div>
-                          ) : (
-                            <div key={amenityId} className="flex items-center gap-1.5">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#d4af37]" />
-                              <span className="capitalize">{amenityId}</span>
+                          const { label, icon: Icon } = getAmenityMeta(amenityId, lang);
+                          const displayLabel =
+                            amenityId === "garage" && (selectedProperty.garageSpaces || 0) > 0
+                              ? (lang === "es"
+                                  ? `Cochera (${selectedProperty.garageSpaces} ${selectedProperty.garageSpaces === 1 ? "carro" : "carros"})`
+                                  : `Garage (${selectedProperty.garageSpaces} ${selectedProperty.garageSpaces === 1 ? "car" : "cars"})`)
+                              : label;
+
+                          return (
+                            <div
+                              key={amenityId}
+                              className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 text-xs text-pearl/90 font-sans"
+                            >
+                              <div className="w-7 h-7 rounded-lg bg-[#d4af37]/12 text-[#d4af37] flex items-center justify-center shrink-0">
+                                <Icon size={14} />
+                              </div>
+                              <span className="truncate">{displayLabel}</span>
                             </div>
                           );
                         })}
@@ -3009,13 +3069,15 @@ export default function Home() {
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-2 mb-8">
-                  {selectedProperty.vibeTags.map(tag => (
-                    <span key={tag} className="px-3 py-1.5 border border-white/15 text-[9px] font-sans uppercase tracking-widest rounded-full text-gray-300">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
+                {(selectedProperty.vibeTags || []).length > 0 && (
+                  <div className="flex flex-wrap gap-2 mb-8">
+                    {(selectedProperty.vibeTags || []).map(tag => (
+                      <span key={tag} className="px-3 py-1.5 border border-white/15 text-[9px] font-sans uppercase tracking-widest rounded-full text-gray-300">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Sticky CTA */}

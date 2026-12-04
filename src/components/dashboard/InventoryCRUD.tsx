@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useMemo, useRef, type FormEvent } from "react";
-import { Plus, Trash2, Edit2, ChevronDown, ChevronUp, Download, Check, RefreshCw, X, Upload } from "lucide-react";
+import { Plus, Trash2, Edit2, ChevronDown, ChevronUp, Download, Check, RefreshCw, X, Upload, BedDouble, Bath, Car } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Property, PROVINCE_REGIONS, PropertyType, Region, PropertyPanorama } from "@/constants/properties";
+import { COMMON_AMENITIES, EXCLUSIVE_AMENITIES, PREDEFINED_AMENITY_IDS } from "@/constants/amenities";
 import { getAssetPath } from "@/utils/paths";
 import { extractYouTubeId, getYouTubeThumbnailUrl } from "@/utils/youtube";
 import { resolvePropertyMedia, propertyHasFsMedia } from "@/utils/firebase";
@@ -144,6 +145,8 @@ export default function InventoryCRUD({
     lotSizeM2: 0,
     constructionSizeM2: 0,
     suites: 0,
+    bathrooms: 0,
+    garageSpaces: 0,
     vibeTags: "",
     description: "",
     descriptionEs: "",
@@ -315,6 +318,8 @@ export default function InventoryCRUD({
       lotSizeM2: Number(crudForm.lotSizeM2 || 0),
       constructionSizeM2: Number(crudForm.constructionSizeM2 || 0),
       suites: Number(crudForm.suites || 0),
+      bathrooms: Number(crudForm.bathrooms || 0),
+      garageSpaces: Number(crudForm.garageSpaces || 0),
       vibeTags: formattedTags,
       image: crudForm.image || "/images/jungle.png",
       panorama: crudForm.panorama || "/panoramas/default.jpg",
@@ -366,7 +371,7 @@ export default function InventoryCRUD({
     // Reset Form
     setEditingPropertyId(null);
     setCrudForm({
-      name: "", location: "", price: 0, currency: "USD", commissionType: "percentage", commissionValue: 5, lotSizeM2: 0, constructionSizeM2: 0, suites: 0, vibeTags: "",
+      name: "", location: "", price: 0, currency: "USD", commissionType: "percentage", commissionValue: 5, lotSizeM2: 0, constructionSizeM2: 0, suites: 0, bathrooms: 0, garageSpaces: 0, vibeTags: "",
       description: "", descriptionEs: "", nameEs: "", type: ["Casa"], segment: ["Luxury"], amenities: [], province: "San José", lifestyle: "Naturaleza",
       transactionType: "Venta", status: "Disponible", approxLocation: "", elevationM: 100, airportDistKm: 50,
       airportTimeMin: 60, closestCity: "", cityDistKm: 5, medicalDistMin: 15,
@@ -389,6 +394,8 @@ export default function InventoryCRUD({
       lotSizeM2: p.lotSizeM2 || 0,
       constructionSizeM2: p.constructionSizeM2 || p.m2 || Math.round(p.sqft * 0.092903),
       suites: p.suites,
+      bathrooms: p.bathrooms || 0,
+      garageSpaces: p.garageSpaces || 0,
       vibeTags: (p.vibeTags || []).join(", "),
       description: p.description,
       descriptionEs: p.descriptionEs || p.description,
@@ -493,7 +500,7 @@ export default function InventoryCRUD({
             </div>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-5">
+          <div className="grid gap-4 sm:grid-cols-4">
             <div>
               <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">
                 {lang === "es" ? "Tipo de Transacción" : "Transaction Type"}
@@ -575,14 +582,57 @@ export default function InventoryCRUD({
                 </div>
               )}
             </div>
-            <div>
-              <label className="block text-[9px] uppercase tracking-wider text-gray-400 mb-1.5">Suites</label>
-              <input 
-                type="number"
-                value={crudForm.suites || ""} 
-                onChange={e => setCrudForm({ ...crudForm, suites: Number(e.target.value) })} 
-                className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
-              />
+          </div>
+
+          {/* Distribution: Bedrooms, Bathrooms & Garage Capacity */}
+          <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4">
+            <h4 className="block text-[10px] uppercase tracking-wider text-[#d4af37] mb-3 font-semibold">
+              {lang === "es" ? "Distribución Principal (Se muestra con íconos en el listing)" : "Key Distribution (Shown with icons on listing)"}
+            </h4>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label className="flex items-center gap-1.5 text-[9px] uppercase tracking-wider text-gray-300 mb-1.5">
+                  <BedDouble size={13} className="text-[#d4af37]" />
+                  <span>{lang === "es" ? "Cuartos / Habitaciones" : "Bedrooms / Suites"}</span>
+                </label>
+                <input 
+                  type="number"
+                  min={0}
+                  value={crudForm.suites || ""} 
+                  onChange={e => setCrudForm({ ...crudForm, suites: Number(e.target.value) })} 
+                  placeholder="ej. 3"
+                  className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
+                />
+              </div>
+              <div>
+                <label className="flex items-center gap-1.5 text-[9px] uppercase tracking-wider text-gray-300 mb-1.5">
+                  <Bath size={13} className="text-[#d4af37]" />
+                  <span>{lang === "es" ? "Baños (admite 2.5)" : "Bathrooms (e.g. 2.5)"}</span>
+                </label>
+                <input 
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  value={crudForm.bathrooms || ""} 
+                  onChange={e => setCrudForm({ ...crudForm, bathrooms: Number(e.target.value) })} 
+                  placeholder="ej. 2.5"
+                  className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
+                />
+              </div>
+              <div>
+                <label className="flex items-center gap-1.5 text-[9px] uppercase tracking-wider text-gray-300 mb-1.5">
+                  <Car size={13} className="text-[#d4af37]" />
+                  <span>{lang === "es" ? "Garage / Cochera (Carros)" : "Garage (Cars)"}</span>
+                </label>
+                <input 
+                  type="number"
+                  min={0}
+                  value={crudForm.garageSpaces || ""} 
+                  onChange={e => setCrudForm({ ...crudForm, garageSpaces: Number(e.target.value) })} 
+                  placeholder="ej. 2"
+                  className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
+                />
+              </div>
             </div>
           </div>
 
@@ -1167,34 +1217,24 @@ export default function InventoryCRUD({
             />
           </div>
 
-          {/* Amenities Section */}
+          {/* Amenities Checklist Section (with visual miniature icons) */}
           <div className="border-t border-white/10 pt-4">
-            <h4 className="block text-[10px] uppercase tracking-wider text-gray-400 mb-3 font-semibold">
-              {lang === "es" ? "Amenidades de la Propiedad" : "Property Amenities"}
+            <h4 className="block text-[10px] uppercase tracking-wider text-[#d4af37] mb-3 font-semibold">
+              {lang === "es" ? "Checklist de Características y Amenidades" : "Property Features & Amenities Checklist"}
             </h4>
             
             {/* Common Amenities Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {[
-                { id: "garden", es: "Jardín", en: "Garden" },
-                { id: "attic", es: "Ático", en: "Attic" },
-                { id: "garage", es: "Garaje", en: "Garage" },
-                { id: "terrace", es: "Terraza", en: "Terrace" },
-                { id: "pool", es: "Piscina Privada", en: "Private Pool" },
-                { id: "closet", es: "Walk-in Closet", en: "Walk-in Closet" },
-                { id: "kitchen", es: "Cocina Integral", en: "Equipped Kitchen" },
-                { id: "laundry", es: "Cuarto de Lavado", en: "Laundry Room" },
-                { id: "storage", es: "Bodega", en: "Storage Room" },
-                { id: "balcony", es: "Balcón", en: "Balcony" }
-              ].map(amenity => {
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {COMMON_AMENITIES.map(amenity => {
                 const isChecked = crudForm.amenities?.includes(amenity.id);
+                const Icon = amenity.icon;
                 return (
                   <label 
                     key={amenity.id} 
-                    className={`flex items-center gap-2.5 p-3 rounded-xl border text-xs text-pearl cursor-pointer transition select-none ${
+                    className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs text-pearl cursor-pointer transition select-none ${
                       isChecked 
-                        ? "bg-[#d4af37]/10 border-[#d4af37]" 
-                        : "bg-[#01140f] border-white/10 hover:border-white/20"
+                        ? "bg-[#d4af37]/15 border-[#d4af37]" 
+                        : "bg-[#01140f] border-white/10 hover:border-white/25"
                     }`}
                   >
                     <input 
@@ -1211,18 +1251,19 @@ export default function InventoryCRUD({
                       }}
                       className="hidden"
                     />
-                    <div className={`w-3.5 h-3.5 rounded-md border flex items-center justify-center transition-all ${
+                    <div className={`w-3.5 h-3.5 rounded-md border flex items-center justify-center shrink-0 transition-all ${
                       isChecked ? "bg-[#d4af37] border-[#d4af37] text-[#02140f]" : "border-white/30 bg-black/30"
                     }`}>
                       {isChecked && <Check size={10} strokeWidth={3} />}
                     </div>
-                    <span>{lang === "es" ? amenity.es : amenity.en}</span>
+                    <Icon size={14} className={isChecked ? "text-[#d4af37] shrink-0" : "text-gray-400 shrink-0"} />
+                    <span className="truncate">{lang === "es" ? amenity.es : amenity.en}</span>
                   </label>
                 );
               })}
             </div>
 
-            {/* Expandable Section for Less Frequent Amenities */}
+            {/* Expandable Section for Exclusive Amenities */}
             <div className="mt-3">
               <button
                 type="button"
@@ -1232,7 +1273,7 @@ export default function InventoryCRUD({
                 <span>
                   {isCustomAmenitiesExpanded 
                     ? (lang === "es" ? "Ocultar amenidades exclusivas" : "Hide exclusive amenities")
-                    : (lang === "es" ? "Ver amenidades exclusivas / menos frecuentes" : "Ver amenidades exclusivas / menos frecuentes")
+                    : (lang === "es" ? "Ver más amenidades exclusivas" : "Show more exclusive amenities")
                   }
                 </span>
                 {isCustomAmenitiesExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
@@ -1246,29 +1287,17 @@ export default function InventoryCRUD({
                     exit={{ opacity: 0, height: 0 }}
                     className="overflow-hidden"
                   >
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-3">
-                      {[
-                        { id: "theater", es: "Cine en Casa", en: "Home Theater" },
-                        { id: "games", es: "Sala de Juegos", en: "Game Room" },
-                        { id: "bar", es: "Minibar / Bar Privado", en: "Home Bar" },
-                        { id: "wine", es: "Cava de Vinos", en: "Wine Cellar" },
-                        { id: "gym", es: "Gimnasio Privado", en: "Private Gym" },
-                        { id: "sauna", es: "Spa / Sauna", en: "Sauna / Spa" },
-                        { id: "court", es: "Cancha de Tenis/Pádel", en: "Tennis/Padel Court" },
-                        { id: "helipad", es: "Helipuerto", en: "Helipad" },
-                        { id: "funicular", es: "Funicular", en: "Funicular" },
-                        { id: "guesthouse", es: "Casa de Huéspedes", en: "Guest House" },
-                        { id: "firepit", es: "Fogata / Fire Pit", en: "Fire Pit" },
-                        { id: "jacuzzi", es: "Jacuzzi Exterior", en: "Outdoor Jacuzzi" }
-                      ].map(amenity => {
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-3">
+                      {EXCLUSIVE_AMENITIES.map(amenity => {
                         const isChecked = crudForm.amenities?.includes(amenity.id);
+                        const Icon = amenity.icon;
                         return (
                           <label 
                             key={amenity.id} 
-                            className={`flex items-center gap-2.5 p-3 rounded-xl border text-xs text-pearl cursor-pointer transition select-none ${
+                            className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs text-pearl cursor-pointer transition select-none ${
                               isChecked 
-                                ? "bg-[#d4af37]/10 border-[#d4af37]" 
-                                : "bg-[#01140f] border-white/10 hover:border-white/20"
+                                ? "bg-[#d4af37]/15 border-[#d4af37]" 
+                                : "bg-[#01140f] border-white/10 hover:border-white/25"
                             }`}
                           >
                             <input 
@@ -1285,12 +1314,13 @@ export default function InventoryCRUD({
                               }}
                               className="hidden"
                             />
-                            <div className={`w-3.5 h-3.5 rounded-md border flex items-center justify-center transition-all ${
+                            <div className={`w-3.5 h-3.5 rounded-md border flex items-center justify-center shrink-0 transition-all ${
                               isChecked ? "bg-[#d4af37] border-[#d4af37] text-[#02140f]" : "border-white/30 bg-black/30"
                             }`}>
                               {isChecked && <Check size={10} strokeWidth={3} />}
                             </div>
-                            <span>{lang === "es" ? amenity.es : amenity.en}</span>
+                            <Icon size={14} className={isChecked ? "text-[#d4af37] shrink-0" : "text-gray-400 shrink-0"} />
+                            <span className="truncate">{lang === "es" ? amenity.es : amenity.en}</span>
                           </label>
                         );
                       })}
@@ -1330,10 +1360,6 @@ export default function InventoryCRUD({
 
               {/* Render custom selected amenities */}
               {(() => {
-                const PREDEFINED_AMENITY_IDS = [
-                  "garden", "attic", "garage", "terrace", "pool", "closet", "kitchen", "laundry", "storage", "balcony",
-                  "theater", "games", "bar", "wine", "gym", "sauna", "court", "helipad", "funicular", "guesthouse", "firepit", "jacuzzi"
-                ];
                 const customSelected = (crudForm.amenities || []).filter(id => !PREDEFINED_AMENITY_IDS.includes(id));
                 
                 if (customSelected.length === 0) return null;
@@ -1371,10 +1397,13 @@ export default function InventoryCRUD({
               <textarea 
                 value={crudForm.description} 
                 onChange={e => setCrudForm({ ...crudForm, description: e.target.value })} 
-                placeholder="Enter property details in English..."
-                rows={3}
-                className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
+                placeholder="Enter property details in English... (Press Enter to separate paragraphs)"
+                rows={6}
+                className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37] leading-relaxed" 
               />
+              <p className="text-[10px] text-gray-400 mt-1">
+                {lang === "es" ? "✓ Los saltos de línea y párrafos que pongas aquí se mostrarán tal cual en el listing." : "✓ Line breaks and paragraphs you enter here are preserved on the listing."}
+              </p>
             </div>
           ) : (
             <div>
@@ -1384,10 +1413,13 @@ export default function InventoryCRUD({
               <textarea 
                 value={crudForm.descriptionEs} 
                 onChange={e => setCrudForm({ ...crudForm, descriptionEs: e.target.value })} 
-                placeholder="Ingrese los detalles de la propiedad en español..."
-                rows={3}
-                className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37]" 
+                placeholder="Escribe los detalles de la propiedad en español... (Usa Enter para separar párrafos)"
+                rows={6}
+                className="w-full bg-[#01140f] border border-white/10 text-pearl text-xs px-3.5 py-2.5 rounded-xl outline-none focus:border-[#d4af37] leading-relaxed" 
               />
+              <p className="text-[10px] text-gray-400 mt-1">
+                {lang === "es" ? "✓ Los saltos de línea y párrafos que pongas aquí se mostrarán tal cual en el listing." : "✓ Line breaks and paragraphs you enter here are preserved on the listing."}
+              </p>
             </div>
           )}
 
@@ -1537,7 +1569,7 @@ export default function InventoryCRUD({
                 onClick={() => {
                   setEditingPropertyId(null);
                   setCrudForm({
-                    name: "", location: "", price: 0, currency: "USD", commissionType: "percentage", commissionValue: 5, lotSizeM2: 0, constructionSizeM2: 0, suites: 0, vibeTags: "",
+                    name: "", location: "", price: 0, currency: "USD", commissionType: "percentage", commissionValue: 5, lotSizeM2: 0, constructionSizeM2: 0, suites: 0, bathrooms: 0, garageSpaces: 0, vibeTags: "",
                     description: "", descriptionEs: "", nameEs: "", type: ["Casa"], segment: ["Luxury"], amenities: [], province: "San José", lifestyle: "Naturaleza",
                     transactionType: "Venta", status: "Disponible", approxLocation: "", elevationM: 100, airportDistKm: 50,
                     airportTimeMin: 60, closestCity: "", cityDistKm: 5, medicalDistMin: 15,

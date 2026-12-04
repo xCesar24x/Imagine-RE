@@ -3,7 +3,7 @@
 import { memo, useMemo } from "react";
 import { motion, useMotionValue, useMotionTemplate } from "framer-motion";
 import { Property } from "@/constants/properties";
-import { BedDouble, Expand, Heart, MapPin } from "lucide-react";
+import { BedDouble, Bath, Car, Ruler, Trees, Heart, MapPin } from "lucide-react";
 import { getAssetPath } from "@/utils/paths";
 import { formatCognitivePrice, formatDualPrice } from "@/utils/price";
 import { TRANSLATIONS } from "@/constants/translations";
@@ -189,25 +189,39 @@ function PropertyCard({
             {formattedPrice}
           </div>
           
-          <div className="flex items-center gap-4 flex-wrap text-[10.5px] font-sans text-gray-300 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all duration-500 delay-75 border-t border-white/15 pt-3">
-            <div className="flex items-center gap-1">
-              <span className="text-[#d4af37] font-semibold">{lang === "es" ? "Const:" : "Const:"}</span>
-              <span className="text-pearl">
-                {(property.constructionSizeM2 || property.m2 || Math.round(property.sqft * 0.092903)).toLocaleString("en-US")} m²
-              </span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="text-[#d4af37] font-semibold">{lang === "es" ? "Lote:" : "Lot:"}</span>
-              <span className="text-pearl">
-                {(property.lotSizeM2 || 0) > 0 
-                  ? `${(property.lotSizeM2 || 0).toLocaleString("en-US")} m²` 
-                  : "N/A"}
-              </span>
-            </div>
+          <div className="flex items-center gap-3.5 flex-wrap text-[10.5px] font-sans text-gray-200 opacity-100 lg:opacity-90 lg:group-hover:opacity-100 transition-all duration-300 border-t border-white/15 pt-3">
             {property.suites > 0 && (
-              <div className="flex items-center gap-1">
-                <span className="text-[#d4af37] font-semibold">{lang === "es" ? "Hab:" : "Suites:"}</span>
-                <span className="text-pearl">{property.suites}</span>
+              <div className="flex items-center gap-1.5" title={lang === "es" ? "Cuartos" : "Bedrooms"}>
+                <BedDouble size={13} className="text-[#d4af37]" />
+                <span className="text-pearl font-medium">{property.suites}</span>
+              </div>
+            )}
+            {(property.bathrooms || 0) > 0 && (
+              <div className="flex items-center gap-1.5" title={lang === "es" ? "Baños" : "Bathrooms"}>
+                <Bath size={13} className="text-[#d4af37]" />
+                <span className="text-pearl font-medium">{property.bathrooms}</span>
+              </div>
+            )}
+            {(property.garageSpaces || 0) > 0 && (
+              <div className="flex items-center gap-1.5" title={lang === "es" ? "Cochera" : "Garage"}>
+                <Car size={13} className="text-[#d4af37]" />
+                <span className="text-pearl font-medium">{property.garageSpaces}</span>
+              </div>
+            )}
+            {(property.constructionSizeM2 || property.m2 || 0) > 0 && (
+              <div className="flex items-center gap-1.5" title={lang === "es" ? "Construcción" : "Living Area"}>
+                <Ruler size={12} className="text-[#d4af37]" />
+                <span className="text-pearl font-medium">
+                  {(property.constructionSizeM2 || property.m2 || Math.round(property.sqft * 0.092903)).toLocaleString("en-US")} m²
+                </span>
+              </div>
+            )}
+            {(property.lotSizeM2 || 0) > 0 && (
+              <div className="flex items-center gap-1.5" title={lang === "es" ? "Terreno" : "Lot Size"}>
+                <Trees size={12} className="text-[#d4af37]" />
+                <span className="text-pearl font-medium">
+                  {(property.lotSizeM2 || 0).toLocaleString("en-US")} m²
+                </span>
               </div>
             )}
           </div>

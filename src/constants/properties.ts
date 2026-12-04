@@ -11,6 +11,8 @@ export interface Property {
   price: number;
   sqft: number;
   suites: number;
+  bathrooms?: number;
+  garageSpaces?: number;
   vibeTags: string[];
   description: string;
   image: string;
