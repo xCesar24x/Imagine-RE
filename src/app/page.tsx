@@ -1075,14 +1075,14 @@ export default function Home() {
       </div>
 
       {/* Navigation */}
-      <nav className="fixed top-0 w-full z-45 px-6 md:px-12 py-5 flex items-center justify-between bg-black/45 backdrop-blur-2xl border-b border-white/10 shadow-2xl">
-        <div className="flex items-center gap-3 md:gap-4 cursor-pointer" onClick={() => { setActiveTab("catalog"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-          <div className="relative w-10 h-10 md:w-12 md:h-12 overflow-hidden rounded-3xl border border-white/10 bg-white/5 shadow-sm shrink-0">
+      <nav className="fixed top-0 w-full z-45 px-5 md:px-10 py-4 flex items-center justify-between gap-6 bg-black/55 backdrop-blur-2xl border-b border-white/10 shadow-2xl">
+        <div className="flex items-center gap-3 cursor-pointer shrink-0" onClick={() => { setActiveTab("catalog"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+          <div className="relative w-10 h-10 md:w-11 md:h-11 overflow-hidden rounded-2xl border border-white/10 bg-white/5 shadow-sm shrink-0">
             <Image src={getAssetPath("/images/imagine-logo.jpg")} alt="Imagine logo" fill className="object-contain" />
           </div>
           <div className="min-w-0">
-            <div className="font-serif text-lg md:text-2xl font-semibold tracking-[0.18em] uppercase">Imagine</div>
-            <div className="text-[7px] sm:text-[10px] md:text-xs uppercase tracking-[0.15em] sm:tracking-[0.4em] text-gray-300/80 truncate">
+            <div className="font-serif text-lg md:text-2xl font-semibold tracking-[0.18em] uppercase leading-none">Imagine</div>
+            <div className="text-[7px] sm:text-[9px] uppercase tracking-[0.14em] sm:tracking-[0.22em] text-gray-300/80 mt-1 whitespace-nowrap">
               <span className="sm:hidden">RE & PM</span>
               <span className="hidden sm:inline">Real Estate & Property Management</span>
             </div>
@@ -1090,35 +1090,35 @@ export default function Home() {
         </div>
 
         {/* Desktop Routing Links */}
-        <div className="hidden xl:flex items-center gap-6 text-xs font-sans uppercase tracking-[0.25em] text-white/80">
+        <div className="hidden xl:flex items-center justify-center gap-2 2xl:gap-5 text-[11px] font-sans uppercase tracking-[0.16em] text-white/85 whitespace-nowrap">
           <button 
             onClick={handleCollectionClick}
-            className={`transition px-4 py-2 border rounded-md cursor-pointer ${activeTab === "catalog" ? "border-sunset text-sunset font-bold shadow-[0_0_15px_rgba(229,199,119,0.15)]" : "border-transparent hover:text-sunset"}`}
+            className={`transition px-3.5 py-2 border rounded-md cursor-pointer ${activeTab === "catalog" ? "border-sunset text-sunset font-bold shadow-[0_0_15px_rgba(229,199,119,0.15)]" : "border-transparent hover:text-sunset"}`}
           >
             {t.nav.collection}
           </button>
           <button 
             onClick={() => { setActiveTab("management"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
-            className={`transition px-4 py-2 border rounded-md cursor-pointer ${activeTab === "management" ? "border-sunset text-sunset font-bold shadow-[0_0_15px_rgba(229,199,119,0.15)]" : "border-transparent hover:text-sunset"}`}
+            className={`transition px-3.5 py-2 border rounded-md cursor-pointer ${activeTab === "management" ? "border-sunset text-sunset font-bold shadow-[0_0_15px_rgba(229,199,119,0.15)]" : "border-transparent hover:text-sunset"}`}
           >
             {t.nav.management}
           </button>
           <button 
             onClick={() => { setActiveTab("tours"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
-            className={`transition px-4 py-2 border rounded-md cursor-pointer ${activeTab === "tours" ? "border-sunset text-sunset font-bold shadow-[0_0_15px_rgba(229,199,119,0.15)]" : "border-transparent hover:text-sunset"}`}
+            className={`transition px-3.5 py-2 border rounded-md cursor-pointer ${activeTab === "tours" ? "border-sunset text-sunset font-bold shadow-[0_0_15px_rgba(229,199,119,0.15)]" : "border-transparent hover:text-sunset"}`}
           >
             {t.nav.tours}
           </button>
           <button 
             onClick={() => { document.getElementById("contact")?.scrollIntoView({ behavior: "smooth" }); }}
-            className="transition px-4 py-2 border border-transparent rounded-md cursor-pointer hover:text-sunset"
+            className="transition px-3.5 py-2 border border-transparent rounded-md cursor-pointer hover:text-sunset"
           >
             {t.nav.contact}
           </button>
         </div>
 
         {/* Controls: Language and Hamburger */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 shrink-0">
           <button 
             onClick={() => setLang(prev => prev === "en" ? "es" : "en")}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-white/15 bg-white/5 hover:bg-white/10 hover:border-sunset/50 transition text-xs font-sans uppercase tracking-widest text-sunset font-semibold cursor-pointer"
