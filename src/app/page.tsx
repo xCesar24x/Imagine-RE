@@ -38,7 +38,8 @@ import {
   Bath,
   Car,
   Ruler,
-  Trees
+  Trees,
+  Layers
 } from "lucide-react";
 import { TRANSLATIONS } from "@/constants/translations";
 import { getAmenityMeta } from "@/constants/amenities";
@@ -2932,7 +2933,8 @@ export default function Home() {
                   const lotAcres = (lotM2 / 4046.85642).toFixed(2);
                   const beds = selectedProperty.suites || 0;
                   const baths = selectedProperty.bathrooms || 0;
-                  const garage = selectedProperty.garageSpaces || 0;
+                  const garage = selectedProperty.garageSpaces || selectedProperty.amenityQuantities?.garage || 0;
+                  const floors = selectedProperty.floors || 0;
 
                   return (
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-3 mb-7">
@@ -2979,6 +2981,22 @@ export default function Home() {
                             </div>
                             <div className="text-sm font-serif text-pearl font-semibold">
                               {garage} {garage === 1 ? (lang === "es" ? "Carro" : "Car") : (lang === "es" ? "Carros" : "Cars")}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {floors > 0 && (
+                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/10">
+                          <div className="w-9 h-9 rounded-xl bg-[#d4af37]/12 border border-[#d4af37]/25 flex items-center justify-center text-[#d4af37] shrink-0">
+                            <Layers size={18} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] uppercase tracking-wider text-gray-400 font-sans">
+                              {lang === "es" ? "Niveles" : "Levels"}
+                            </div>
+                            <div className="text-sm font-serif text-pearl font-semibold">
+                              {floors} {floors === 1 ? (lang === "es" ? "Nivel" : "Level") : (lang === "es" ? "Niveles" : "Levels")}
                             </div>
                           </div>
                         </div>
@@ -3044,13 +3062,10 @@ export default function Home() {
                       </h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {selectedProperty.amenities.map(amenityId => {
-                          const { label, icon: Icon } = getAmenityMeta(amenityId, lang);
-                          const displayLabel =
-                            amenityId === "garage" && (selectedProperty.garageSpaces || 0) > 0
-                              ? (lang === "es"
-                                  ? `Cochera (${selectedProperty.garageSpaces} ${selectedProperty.garageSpaces === 1 ? "carro" : "carros"})`
-                                  : `Garage (${selectedProperty.garageSpaces} ${selectedProperty.garageSpaces === 1 ? "car" : "cars"})`)
-                              : label;
+                          const qty =
+                            selectedProperty.amenityQuantities?.[amenityId] ||
+                            (amenityId === "garage" ? selectedProperty.garageSpaces : undefined);
+                          const { label, icon: Icon } = getAmenityMeta(amenityId, lang, qty);
 
                           return (
                             <div
@@ -3060,7 +3075,7 @@ export default function Home() {
                               <div className="w-7 h-7 rounded-lg bg-[#d4af37]/12 text-[#d4af37] flex items-center justify-center shrink-0">
                                 <Icon size={14} />
                               </div>
-                              <span className="truncate">{displayLabel}</span>
+                              <span className="truncate">{label}</span>
                             </div>
                           );
                         })}

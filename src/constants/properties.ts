@@ -13,6 +13,7 @@ export interface Property {
   suites: number;
   bathrooms?: number;
   garageSpaces?: number;
+  floors?: number;
   vibeTags: string[];
   description: string;
   image: string;
@@ -42,6 +43,7 @@ export interface Property {
   fincaRegistryNum?: string;
   catasterMapNum?: string;
   amenities?: string[];
+  amenityQuantities?: Record<string, number>;
   currency?: "USD" | "CRC";
   commissionType?: "percentage" | "fixed";
   commissionValue?: number;

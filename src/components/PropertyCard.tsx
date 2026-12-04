@@ -138,7 +138,7 @@ function PropertyCard({
           decoding="async"
           className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/35 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/45 to-transparent" />
 
         {/* Wishlist Heart Toggle */}
         <button
@@ -175,21 +175,21 @@ function PropertyCard({
         </div>
 
         {/* Content Area */}
-        <div className="absolute bottom-0 w-full p-5 lg:translate-y-6 lg:group-hover:translate-y-0 transition-transform duration-500">
-          <div className={`flex items-center gap-1.5 text-[10px] mb-2 uppercase tracking-widest font-sans font-semibold ${segmentStyles.textAccent}`}>
-            <MapPin size={11} />
-            <span>{property.location}</span>
+        <div className="absolute bottom-0 inset-x-0 p-5">
+          <div className={`flex items-center gap-1.5 text-[10px] mb-1.5 uppercase tracking-widest font-sans font-semibold ${segmentStyles.textAccent}`}>
+            <MapPin size={11} className="shrink-0" />
+            <span className="truncate">{property.location}</span>
           </div>
           
-          <h3 className="text-xl md:text-2xl font-serif text-pearl mb-1.5 leading-tight truncate">
+          <h3 className="text-lg md:text-xl font-serif text-pearl mb-2 leading-snug line-clamp-2">
             {lang === "es" && property.nameEs ? property.nameEs : property.name}
           </h3>
           
-          <div className="text-xs md:text-sm font-sans font-semibold text-[#d4af37] mb-3 tracking-wide bg-black/25 px-2.5 py-1 rounded-lg border border-white/5 w-fit">
+          <div className="text-xs md:text-sm font-sans font-semibold text-[#d4af37] mb-3 tracking-wide bg-black/45 px-2.5 py-1 rounded-lg border border-white/10 w-fit">
             {formattedPrice}
           </div>
           
-          <div className="flex items-center gap-3.5 flex-wrap text-[10.5px] font-sans text-gray-200 opacity-100 lg:opacity-90 lg:group-hover:opacity-100 transition-all duration-300 border-t border-white/15 pt-3">
+          <div className="flex items-center gap-x-3.5 gap-y-1.5 flex-wrap text-[11px] font-sans text-gray-200 border-t border-white/15 pt-2.5">
             {property.suites > 0 && (
               <div className="flex items-center gap-1.5" title={lang === "es" ? "Cuartos" : "Bedrooms"}>
                 <BedDouble size={13} className="text-[#d4af37]" />
